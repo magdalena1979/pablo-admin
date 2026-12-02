@@ -34,7 +34,7 @@ export const saleShortlist = {
       check(error)
       for (const row of data ?? []) {
         const animal = Array.isArray(row.animals) ? row.animals[0] : row.animals
-        if (animal) candidates.push({ animalId: row.animal_id, tag: animal.tag_number, eid: animal.electronic_id, selectedAt: row.added_at })
+        if (animal) candidates.push({ animalId: row.animal_id, tag: animal.tag_number ?? "", eid: animal.electronic_id, selectedAt: row.added_at })
       }
       if ((data?.length ?? 0) < 500) return candidates
     }

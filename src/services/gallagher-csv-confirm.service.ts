@@ -5,6 +5,7 @@ import type { CsvFileReview } from "./gallagher-csv-preview.service"
 export interface CsvConfirmationResult {
   confirmation_id: string; already_imported: boolean; readings: number; animals: number
   created: number; existing: number; tags_used: number
+  pending?: number
   sessions: Array<{ session_id: string; import_id: string; farm_id: string; renspa_id: string; date: string }>
 }
 export async function findConfirmedCsvs(hashes: string[]): Promise<Record<string,CsvConfirmationResult>> {
@@ -25,7 +26,7 @@ export async function confirmGallagherCsv(review: CsvFileReview): Promise<CsvCon
   const payload = csvConfirmationPayload(review)
   const health = usesHealthPlan(review.sessionType)
   const { data, error } = health
-    ? await supabase.rpc("confirm_gallagher_csv_with_health_plan", { ...payload, p_health_links: review.healthLinks })
+    ? await supabase.rpc("confirm_gallagher_csv_with_health_plan", { ...payload, p_health_links: review.healthLinks ?? {} })
     : await supabase.rpc("confirm_gallagher_csv_with_session_type", payload)
   if (error) {
     if (error.code === "PGRST202") throw new Error(health ? "Revisá que estén aplicadas las migraciones 064 y 065 del plan sanitario." : "Falta aplicar la migración 058 para guardar el tipo de jornada con el CSV.")

@@ -21,10 +21,20 @@ test("confirmation preserves original columns, explicit timestamps and ownership
   assert.deepEqual(file,before)
 })
 test("any problematic row blocks the complete file, without filtering it out",()=>{
-  for(const result of ["conflicto","sin_alta","error"]){
+  for(const result of ["conflicto","error"]){
     const file=review();file.rows.push({...file.rows[0],row:3,result})
     assert.throws(()=>csvConfirmationPayload(file),/conflictos/)
   }
+})
+test("unmatched visual-only readings can be confirmed with their original data and destination",()=>{
+  const file=review()
+  file.destination={farmId:"farm-a"}
+  file.rows[0]={...file.rows[0],eid:"",result:"sin_alta",registration:undefined}
+  file.rawRows[0]["ID electrónico"]=""
+  assert.equal(csvConfirmationBlocker(file),"")
+  assert.equal(csvConfirmationPayload(file).p_rows[0].reviewPending,true)
+  assert.equal(csvConfirmationPayload(file).p_rows[0].rawCsv["Número de etiqueta"],"1857")
+  assert.deepEqual(csvConfirmationPayload(file).p_rows[0].destination,{farmId:"farm-a"})
 })
 test("empty files, missing snapshots/hash/raw source and calendar errors cannot be sent",()=>{
   const cases=[
@@ -80,7 +90,7 @@ test("raspaje is suggested and a corrected classification replaces the displayed
   assert.equal(csvConfirmationPayload({ ...review(), sessionType: "raspaje_toros" }).p_session_type, "raspaje_toros")
 })
 
-test("sanidad and mixed files need an explicit plan item for every farm", () => {
+test("sanidad and mixed files allow no plan links or a link for just one farm", () => {
   const file = review()
   file.rows.push({
     ...file.rows[0], row: 3, eid: "032010006501858", tag: "1858",
@@ -89,9 +99,10 @@ test("sanidad and mixed files need an explicit plan item for every farm", () => 
   file.rawRows.push({ ...file.rawRows[0], "ID electrónico": "032010006501858" })
   for (const type of ["sanidad", "tacto_sanidad"]) {
     file.sessionType = type
+    file.healthLinks = undefined
+    assert.equal(csvConfirmationBlocker(file), "")
     file.healthLinks = { "farm-a": { itemId: "plan-a", allAnimals: false } }
-    assert.match(csvConfirmationBlocker(file), /cada establecimiento/)
-    file.healthLinks["farm-b"] = { itemId: "plan-b", allAnimals: true }
+    assert.equal(csvConfirmationBlocker(file), "")
     const payload = csvConfirmationPayload(file)
     assert.equal(payload.p_session_type, type)
     assert.equal(payload.p_rows.length, 2)

@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react"
+import { withRequestTimeout } from "@/lib/request-timeout"
 import {
   listFarmHealthPlanCalendar, listFarmHealthPlanCompletions, listRecentHealthPlanUses,
   type ScheduledHealthPlanItem, type HealthPlanUse, type HealthPlanCompletion,
@@ -22,15 +23,14 @@ export function HealthPlanPanel({ farmId }: { farmId: string }) {
 
   useEffect(() => {
     const controller = new AbortController()
-    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(20_000)])
     setLoadError("")
     setUsesError(false)
-    void listFarmHealthPlanCalendar(farmId, signal).then(result => {
+    void withRequestTimeout(controller.signal, 20_000, signal => listFarmHealthPlanCalendar(farmId, signal)).then(result => {
       if (!controller.signal.aborted) setItems(result)
     }).catch(cause => {
       if (!controller.signal.aborted) setLoadError(cause instanceof Error ? cause.message : "No pudimos cargar el plan sanitario.")
     })
-    void listRecentHealthPlanUses(farmId, signal).then(result => {
+    void withRequestTimeout(controller.signal, 20_000, signal => listRecentHealthPlanUses(farmId, signal)).then(result => {
       if (!controller.signal.aborted) setUses(result)
     }).catch(() => {
       if (!controller.signal.aborted) setUsesError(true)
@@ -42,9 +42,8 @@ export function HealthPlanPanel({ farmId }: { farmId: string }) {
   useEffect(() => {
     if (!hasItems) return
     const controller = new AbortController()
-    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(20_000)])
     setProgressError("")
-    void listFarmHealthPlanCompletions(farmId, year, signal).then(rows => {
+    void withRequestTimeout(controller.signal, 20_000, signal => listFarmHealthPlanCompletions(farmId, year, signal)).then(rows => {
       if (!controller.signal.aborted) setYearly({ year, rows })
     }).catch(cause => {
       if (!controller.signal.aborted) setProgressError(cause instanceof Error ? cause.message : "No pudimos cargar el estado de los trabajos.")

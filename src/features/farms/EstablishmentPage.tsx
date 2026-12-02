@@ -1,4 +1,5 @@
 import { AppSelect } from "@/components/ui/AppSelect"
+import { RequestTimeoutError, withRequestTimeout } from "@/lib/request-timeout"
 import { Plus, Upload } from "lucide-react"
 import { PageHeader, Badge } from "@/components/ui/Presentation"
 import { Component, useEffect, useRef, useState, type ReactNode } from "react"
@@ -16,6 +17,7 @@ import { CsvImportPanel } from "@/features/livestock/CsvImportPanel"
 import { correctGallagherSessionType } from "./cria-tacto.service"
 import { csvSessionTypes, gallagherSessionTitle, isCsvSessionType, type CsvSessionType } from "@/features/livestock/csv-confirmation"
 import { CriaHealth } from "./CriaHealth"
+import { GallagherPlanReview } from "./GallagherPlanReview"
 import { LivestockOverview } from "./LivestockOverview"
 import { LivestockProfilePanel } from "./LivestockProfilePanel"
 import "./establishment.css"
@@ -164,13 +166,12 @@ function EstablishmentContent({ id }: { id: string }) {
   useEffect(() => {
     if (!hasGrowthOverview) return
     const controller = new AbortController()
-    const timeout = AbortSignal.timeout(15_000)
-    const signal = AbortSignal.any([controller.signal, timeout])
-    void livestockRegistryService.overviewAnimals(id, renspaId, signal).then(rows => {
+    void withRequestTimeout(controller.signal, 15_000,
+      signal => livestockRegistryService.overviewAnimals(id, renspaId, signal)).then(rows => {
       if (!controller.signal.aborted) setOverview({ renspaId, rows, error: "" })
-    }).catch(() => {
+    }).catch(cause => {
       if (!controller.signal.aborted) setOverview({ renspaId, rows: null,
-        error: timeout.aborted ? "El resumen está tardando más de lo esperado." : "No pudimos cargar los rodeos." })
+        error: cause instanceof RequestTimeoutError ? "El resumen está tardando más de lo esperado." : "No pudimos cargar los rodeos." })
     })
     return () => controller.abort()
   }, [id, renspaId, hasGrowthOverview, overviewAttempt])
@@ -267,7 +268,8 @@ function EstablishmentContent({ id }: { id: string }) {
       <CriaHealth key={`${id}:${renspaId}:${healthRevision}`} farmId={id} renspaId={renspaId} active={tab === "sanidad"}/>
     </div>}
     {tab === "trabajos" && <EstablishmentWorks key={`${id}:${renspaId}`} farm={farm} renspaId={renspaId}
-      renspaFilter={farm.renspas.length > 1 || renspaId ? renspaFilter : null}/>}
+      renspaFilter={farm.renspas.length > 1 || renspaId ? renspaFilter : null}
+      onPlanLinked={() => setHealthRevision(value => value + 1)}/>}
     {tab === "importar" && <CsvImportPanel key={renspaId} pageTitle="Importar CSV" backTo={farmUrl("hacienda")}
       destination={{ clientId: client.id, farmId: id, renspaId }}
       destinationLabel={[farm.name, farm.renspas.find(row => row.id === renspaId)?.number].filter(Boolean).join(" · ")}
@@ -315,12 +317,16 @@ function EstablishmentContent({ id }: { id: string }) {
       </section>
       </div>
     </>}
-    {selected && <AnimalDetail animal={selected} onClose={() => setSelected(null)}/>}
+    {selected && <AnimalDetail animal={selected} onClose={() => setSelected(null)} onAnimalChange={animal => {
+      setSelected(animal)
+      pageCache.current.clear()
+      retryPage(value => value + 1)
+    }}/>}
   </section>
 }
 
-function EstablishmentWorks({ farm, renspaId, renspaFilter }: {
-  farm: ClientRecord["farms"][number]; renspaId: string; renspaFilter: ReactNode
+function EstablishmentWorks({ farm, renspaId, renspaFilter, onPlanLinked }: {
+  farm: ClientRecord["farms"][number]; renspaId: string; renspaFilter: ReactNode; onPlanLinked(): void
 }) {
   const { profile } = useAuth()
   const canRegister = profile?.role === "super_admin"
@@ -335,7 +341,7 @@ function EstablishmentWorks({ farm, renspaId, renspaFilter }: {
   useEffect(() => {
     const controller = new AbortController()
     setSessionError("")
-    void loadSessions(farm.id, renspaId, AbortSignal.any([controller.signal, AbortSignal.timeout(15_000)]))
+    void withRequestTimeout(controller.signal, 15_000, signal => loadSessions(farm.id, renspaId, signal))
       .then(rows => { if (!controller.signal.aborted) setSessions(rows) })
       .catch(() => { if (!controller.signal.aborted) setSessionError("No pudimos cargar las jornadas.") })
     return () => controller.abort()
@@ -348,6 +354,7 @@ function EstablishmentWorks({ farm, renspaId, renspaFilter }: {
   const [error, setError] = useState("")
   const [revision, setRevision] = useState(0)
   const [sessionEdit, setSessionEdit] = useState<{ session: Session; type: CsvSessionType | "" } | null>(null)
+  const [planReview, setPlanReview] = useState<Session | null>(null)
   const [classifying, setClassifying] = useState(false)
   const [classificationError, setClassificationError] = useState("")
   const typeDialog = useRef<HTMLDialogElement>(null)
@@ -398,7 +405,7 @@ function EstablishmentWorks({ farm, renspaId, renspaFilter }: {
       id: `session:${row.id}`,
       title: row.source === "gallagher" ? gallagherSessionTitle(row.title, row.session_type) : row.title,
       date: row.session_date,
-      session: row.source === "gallagher" && row.status === "confirmada" && row.session_type !== "sanidad" ? row : null,
+      session: row.source === "gallagher" && row.status === "confirmada" ? row : null,
       dateLabel: row.source === "gallagher"
         ? row.session_date.slice(0, 10).split("-").reverse().join("/")
         : new Date(row.session_date).toLocaleDateString("es-AR", { timeZone: "America/Argentina/Buenos_Aires" }),
@@ -427,7 +434,7 @@ function EstablishmentWorks({ farm, renspaId, renspaFilter }: {
       setWorkLinks({ key: idsKey, data: cached })
       return
     }
-    void loadWorkLinks(farm.id, idsKey.split(","), AbortSignal.any([controller.signal, AbortSignal.timeout(15_000)]))
+    void withRequestTimeout(controller.signal, 15_000, signal => loadWorkLinks(farm.id, idsKey.split(","), signal))
       .then(data => {
         if (controller.signal.aborted) return
         linkCache.current.set(idsKey, data)
@@ -449,8 +456,11 @@ function EstablishmentWorks({ farm, renspaId, renspaFilter }: {
     if (!canRegister) return null
     if (row.editable) return <button type="button" className="table-action" onClick={() => setEditing(row.editable)}>Editar</button>
     const session = row.session
-    return session && <button type="button" className="table-action"
-      onClick={() => editSessionType(session)}>Cambiar tipo</button>
+    return session && <div className="gallagher-plan-row-actions">
+      <button type="button" className="table-action" onClick={() => setPlanReview(session)}>Revisar jornada</button>
+      {session.session_type !== "sanidad" && <button type="button" className="table-action"
+        onClick={() => editSessionType(session)}>Cambiar tipo</button>}
+    </div>
   }
 
   function badge(status: string) {
@@ -506,6 +516,9 @@ function EstablishmentWorks({ farm, renspaId, renspaFilter }: {
       <button type="button" className="secondary-button" disabled={currentPage === pages} onClick={() => setWorkPage(currentPage + 1)}>Siguiente</button>
     </nav>}
     </>}
+    {planReview && <GallagherPlanReview farmId={farm.id} sessionId={planReview.id}
+      title={gallagherSessionTitle(planReview.title, planReview.session_type)} onClose={() => setPlanReview(null)}
+      onLinked={() => { onPlanLinked(); retrySessions(value => value + 1) }}/>}
     {sessionEdit && <dialog className="dialog-card compact-dialog" ref={typeDialog} aria-labelledby="gallagher-type-title"
       onCancel={event => { event.preventDefault(); if (!classifying) setSessionEdit(null) }}>
       <form onSubmit={event => { event.preventDefault(); void saveSessionType() }}>

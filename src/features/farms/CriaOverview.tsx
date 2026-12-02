@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react"
 import { Link } from "react-router-dom"
 import { AppSelect } from "@/components/ui/AppSelect"
+import { withRequestTimeout } from "@/lib/request-timeout"
 import { findTactos, loadTactoResults } from "./cria-tacto.service"
 import { formatLivestockDate } from "./livestock-date"
 import { saleShortlist, type SaleCandidate } from "./sale-shortlist.service"
@@ -39,7 +40,7 @@ export function CriaOverview({ farmId, renspaId, worksUrl }: { farmId: string; r
   useEffect(() => {
     const controller = new AbortController()
     setSessionError("")
-    void findTactos(farmId, renspaId, AbortSignal.any([controller.signal, AbortSignal.timeout(15_000)]))
+    void withRequestTimeout(controller.signal, 15_000, signal => findTactos(farmId, renspaId, signal))
       .then(rows => { if (!controller.signal.aborted) setSessions(rows) })
       .catch(() => { if (!controller.signal.aborted) setSessionError("No pudimos cargar las jornadas de tacto.") })
     return () => controller.abort()
@@ -52,19 +53,18 @@ export function CriaOverview({ farmId, renspaId, worksUrl }: { farmId: string; r
   useEffect(() => {
     if (!sessions?.length) return
     const controller = new AbortController()
-    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(15_000)])
     setResultError("")
-    async function load() {
+    async function load(signal: AbortSignal) {
       const loadResults = (id: string) => loadTactoResults(farmId, id, renspaId, signal)
       const explicit = sessions?.find(row => row.id === sessionId)
       const next = explicit
         ? { session: explicit, data: await loadResults(explicit.id) }
         : await latestTactoWithResults(sessions ?? [], row => loadResults(row.id))
-      if (!controller.signal.aborted && next) {
+      if (!signal.aborted && next) {
         setResults({ request: sessionId, sessionId: next.session.id, data: next.data })
       }
     }
-    void load().catch(() => {
+    void withRequestTimeout(controller.signal, 15_000, load).catch(() => {
       if (!controller.signal.aborted) setResultError("No pudimos cargar los resultados del tacto.")
     })
     return () => controller.abort()
@@ -73,7 +73,7 @@ export function CriaOverview({ farmId, renspaId, worksUrl }: { farmId: string; r
   useEffect(() => {
     const controller = new AbortController()
     setSaleError("")
-    void saleShortlist.list(farmId, AbortSignal.any([controller.signal, AbortSignal.timeout(15_000)]))
+    void withRequestTimeout(controller.signal, 15_000, signal => saleShortlist.list(farmId, signal))
       .then(rows => { if (!controller.signal.aborted) setCandidates(rows) })
       .catch(cause => {
         if (!controller.signal.aborted) setSaleError(cause instanceof Error ? cause.message : "No pudimos cargar la lista de venta.")

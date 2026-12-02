@@ -26,7 +26,11 @@ export async function loadAnimalHistory(animalId:string):Promise<HistoryEntry[]>
       if(origin && ["anulada","revertida","revertido"].includes(origin.status))continue
       if(row.event_type==="lectura" && imported.has(`${row.import_id}:${row.event_date}`))continue
       const meta=(row.metadata??{}) as Record<string,unknown>
-      entries.push({id:row.id,date:row.event_date,title:row.event_type.replaceAll("_"," "),source:row.source,filename:origin?.filename??String(meta.filename??""),notes:row.notes??"",fields:Object.fromEntries(Object.entries(meta).filter(([key,value])=> !["filename","rawCsv"].includes(key) && typeof value!=="object"))})
+      const csv = row.event_type === "lectura" && meta.rawCsv && typeof meta.rawCsv === "object"
+        ? meta.rawCsv as Record<string, unknown> : undefined
+      entries.push({id:row.id,date:row.event_date,csvDate:typeof meta.sourceDate==="string"?meta.sourceDate:undefined,
+        title:row.event_type.replaceAll("_"," "),source:row.source,filename:origin?.filename??String(meta.filename??""),notes:row.notes??"",
+        fields:csv??Object.fromEntries(Object.entries(meta).filter(([key,value])=> !["filename","rawCsv"].includes(key) && typeof value!=="object"))})
     }
     if((data?.length??0)<1000)break
   }

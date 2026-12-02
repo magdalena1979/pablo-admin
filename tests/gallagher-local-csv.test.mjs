@@ -26,3 +26,21 @@ test("empty and ambiguous local CSV files never produce accepted matches", async
   await assert.rejects(() => parseCsvFile(new File(["EID,Date\n"], "vacio.csv")), /no contiene filas/)
   await assert.rejects(() => parseCsvFile(new File(["EID,EID\n1,2"], "duplicado.csv")), /encabezados duplicados/)
 })
+
+test("Gallagher CSV accepts either identifier and rejects rows with neither", async () => {
+  const eid = "032010006501857"
+  const stock = { eid, status: "disponible", sex: "macho", client: "Cliente", farm: "Campo",
+    farmId: "farm-a", renspa: "REN-1", renspaId: "renspa-a" }
+  const animal = { electronicId: eid, farmId: "farm-a", tag: "1857", sex: "macho" }
+  const withoutColumn = await parseCsvFile(new File([`EID,Date\n${eid},2025-05-10`], "sin-visual.csv"))
+  const readings = csvReadings(withoutColumn.headers, withoutColumn.rows)
+  assert.equal(matchReadings(readings, [stock], [])[0].result, "coincidencia")
+  assert.equal(matchReadings(readings, [{ ...stock, status: "utilizada" }], [animal])[0].result, "coincidencia")
+  const headers = ["EID", "Tag Number", "Date"]
+  const raw = { EID: eid, "Tag Number": "", Date: "2025-05-10" }
+  assert.equal(matchReadings(csvReadings(headers, [raw]), [stock], [])[0].result, "coincidencia")
+  assert.equal(matchReadings(csvReadings(headers, [{ ...raw, EID: "", "Tag Number": "1857" }]), [stock], [animal])[0].result, "sin_alta")
+  assert.equal(matchReadings(csvReadings(headers, [{ ...raw, EID: "" }]), [stock], [animal])[0].result, "error")
+  assert.equal(csvReadings(["Tag Number", "Date"], [{ "Tag Number": "0052", Date: "2025-05-10" }])[0].tag, "0052")
+  assert.equal(matchReadings(csvReadings(headers, [{ ...raw, "Tag Number": "otra" }]), [stock], [animal])[0].result, "conflicto")
+})

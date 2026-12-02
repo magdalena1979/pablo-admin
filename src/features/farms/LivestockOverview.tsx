@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react"
 import { CriaOverview } from "./CriaOverview"
 import { AppSelect } from "@/components/ui/AppSelect"
+import { withRequestTimeout } from "@/lib/request-timeout"
 import { supabase } from "@/lib/supabase"
 import type { OverviewAnimal } from "@/services/livestock-registry.service"
 import { formatLivestockDate } from "./livestock-date"
@@ -49,10 +50,10 @@ export function LivestockOverview({ farmId, renspaId, profile, rows, animalsErro
     if (!growth || !rows) return
     let active = true
     const controller = new AbortController()
-    const timeout = AbortSignal.timeout(15_000)
     setLoading(true)
     setError(false)
-    void loadWeighings(farmId, AbortSignal.any([controller.signal, timeout])).then(rows => { if (active) setWeighings(rows) })
+    void withRequestTimeout(controller.signal, 15_000, signal => loadWeighings(farmId, signal))
+      .then(rows => { if (active) setWeighings(rows) })
       .catch(() => { if (active) setError(true) })
       .finally(() => { if (active) setLoading(false) })
     return () => { active = false; controller.abort() }

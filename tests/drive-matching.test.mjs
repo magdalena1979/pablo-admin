@@ -52,7 +52,6 @@ test("visual conflicts, wrong farm, inactive animal and incomplete lineage are f
     assert.equal(matchReadings([reading()], [registration], [changed])[0].result, "conflicto")
   }
   assert.equal(matchReadings([reading()], [{ ...registration, client: "" }], [])[0].result, "conflicto")
-  assert.equal(matchReadings(csvReadings(headers, [csvRow(first, "")]), [registration], [])[0].result, "conflicto")
 })
 test("repeat file rows are distinct from later readings of same animal", () => {
   const rows = [reading(), reading(), { ...reading(), row: 4, time: "11:36:00" }]

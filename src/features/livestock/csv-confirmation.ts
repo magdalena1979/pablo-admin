@@ -67,16 +67,10 @@ export function csvConfirmationBlocker(review: CsvFileReview): string {
   if (review.error) return review.error
   if (review.empty || !review.rows.length) return "El CSV no contiene registros para vincular."
   if (review.rows.length > 10000) return "Podés confirmar hasta 10000 lecturas por archivo."
-  if (review.rows.some(row => row.result !== "coincidencia")) return "Resolvé los conflictos y las caravanas sin alta previa antes de confirmar este archivo."
+  if (review.rows.some(row => row.result === "conflicto" || row.result === "error")) return "Resolvé los conflictos y errores antes de confirmar este archivo."
   if (!/^[a-f0-9]{64}$/.test(review.hash)) return "Falta el hash del archivo. Volvé a seleccionarlo."
-  if (review.rows.some(row => !row.registration?.clientId || !row.registration?.farmId || !row.registration?.renspaId)) return "No se pudo validar la pertenencia. Volvé a revisar el CSV."
+  if (review.rows.some(row => row.result === "coincidencia" && (!row.registration?.clientId || !row.registration?.farmId || !row.registration?.renspaId))) return "No se pudo validar la pertenencia. Volvé a revisar el CSV."
   if (review.rows.some(row => !/^\d{4}-\d{2}-\d{2}$/.test(row.date) || !validDate(row.date) || (row.time && !/^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/.test(row.time)))) return "Hay fechas u horas inválidas. Se espera fecha AAAA-MM-DD y hora HH:MM[:SS]."
-  if (usesHealthPlan(review.sessionType)) {
-    const farms = new Set(review.rows.map(row => row.registration!.farmId))
-    if ([...farms].some(id => !review.healthLinks?.[id]?.itemId)) {
-      return "Elegí un trabajo del plan sanitario para cada establecimiento del archivo."
-    }
-  }
   return ""
 }
 function validDate(value: string) {
@@ -94,7 +88,9 @@ export function csvConfirmationPayload(review: CsvFileReview) {
       const noteHeader = review.headers.find(header => ["notas","notes","observaciones"].includes(header.toLocaleLowerCase("es-AR").trim()))
       return { row: row.row, eid: row.eid, tag: row.tag, date: row.date, time: row.time, sex: row.sex,
         notes: noteHeader ? rawCsv[noteHeader] ?? "" : "", rawCsv,
-        expectedClientId: row.registration!.clientId!, expectedFarmId: row.registration!.farmId,
-        expectedRenspaId: row.registration!.renspaId, expectedSex: row.registration!.sex }
+        ...(row.result === "sin_alta" ? { reviewPending: true, destination: review.destination ?? {} } : {
+          expectedClientId: row.registration!.clientId!, expectedFarmId: row.registration!.farmId,
+          expectedRenspaId: row.registration!.renspaId, expectedSex: row.registration!.sex,
+        }) }
     }) }
 }

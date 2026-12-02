@@ -53,7 +53,7 @@ function mapAnimal(row: AnimalQueryRow): AnimalRow {
     }
     const latestEvent = row.animal_events?.[0]
     return {id:row.id,farmId:row.farm_id,farmName:farm?.name??null,clientId:farm?.client_id??null,clientName:owner?.legal_name??null,
-     renspas:[...renspas.values()].sort((a,b)=>a.number.localeCompare(b.number)),tagNumber:row.tag_number,electronicId:row.electronic_id,electronicIdRaw:row.electronic_id_raw,sex:row.sex,breed:row.breed,status:row.status,
+     renspas:[...renspas.values()].sort((a,b)=>a.number.localeCompare(b.number)),tagNumber:row.tag_number ?? "",electronicId:row.electronic_id,electronicIdRaw:row.electronic_id_raw,sex:row.sex,breed:row.breed,status:row.status,
      categoryName:one(row.livestock_categories)?.name??null,herdName:one(row.herds)?.name??null,lastEvent:latestEvent?.event_type??null,lastEventDate:latestEvent?.event_date??null}
 }
 

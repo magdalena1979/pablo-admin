@@ -45,7 +45,10 @@ export function LivestockRegistryPage() {
       <p className="hacienda-results" role="status">Mostrando {visible.length} de {animals.length} animales</p>
       <AnimalTable rows={visible} onSelect={setSelected}/>
     </>}
-    {selected && <AnimalDetail animal={selected} onClose={() => setSelected(null)}/>}
+    {selected && <AnimalDetail animal={selected} onClose={() => setSelected(null)} onAnimalChange={animal => {
+      setSelected(animal)
+      setAnimals(current => current.map(row => row.id === animal.id ? animal : row))
+    }}/>}
   </section>
 }
 function Dashboard({animals,imports}:{animals:AnimalRow[];imports:ImportHistory[]}){const grouped=(key:"categoryName"|"herdName")=>Object.entries(animals.reduce<Record<string,number>>((all,a)=>{const name=a[key]??"Sin asignar";all[name]=(all[name]??0)+1;return all},{}));return<><div className="record-summary"><span><strong>{animals.length}</strong> animales registrados</span><span><strong>{new Set(animals.map(a=>a.categoryName).filter(Boolean)).size}</strong> categorías</span><span><strong>{new Set(animals.map(a=>a.herdName).filter(Boolean)).size}</strong> rodeos</span><span><strong>{imports.length}</strong> importaciones recientes</span></div><div className="workspace-grid"><section className="table-section"><div className="table-section-heading"><div><span className="eyebrow">COMPOSICIÓN</span><h2>Animales por categoría</h2></div></div><div className="table-wrap"><table className="data-table"><tbody>{grouped("categoryName").map(([name,count])=><tr key={name}><td><strong>{name}</strong></td><td>{count}</td></tr>)}</tbody></table></div></section><section className="table-section"><div className="table-section-heading"><div><span className="eyebrow">ORGANIZACIÓN</span><h2>Animales por rodeo</h2></div></div><div className="table-wrap"><table className="data-table"><tbody>{grouped("herdName").map(([name,count])=><tr key={name}><td><strong>{name}</strong></td><td>{count}</td></tr>)}</tbody></table></div></section></div></>}

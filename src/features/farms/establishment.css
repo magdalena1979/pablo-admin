@@ -247,3 +247,22 @@
     flex: 1 1 180px;
   }
 }
+.gallagher-plan-row-actions,
+.gallagher-plan-review-actions {
+  display: grid;
+  gap: 8px;
+}
+
+.gallagher-plan-review-actions > .panel {
+  padding: 12px;
+}
+
+.gallagher-plan-review-actions h3 {
+  margin: 0;
+}
+
+.gallagher-plan-review-actions form {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+}

@@ -4,6 +4,7 @@ import { useAuth } from "@/app/providers/AuthProvider"
 import { useFarmScope } from "@/app/providers/FarmScopeProvider"
 import { AppSelect } from "@/components/ui/AppSelect"
 import { PageHeader } from "@/components/ui/Presentation"
+import { RequestTimeoutError, withRequestTimeout } from "@/lib/request-timeout"
 import {
   healthActionTypes, listGeneralHealthPlan, saveHealthPlanItem,
   type GeneralHealthPlanItem, type HealthActionType, type HealthPlanDraft,
@@ -52,13 +53,13 @@ function GeneralHealthPlanEditor() {
 
   useEffect(() => {
     const controller = new AbortController()
-    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(20_000)])
     setLoadError("")
-    void listGeneralHealthPlan(signal).then(result => {
+    void withRequestTimeout(controller.signal, 20_000, listGeneralHealthPlan).then(result => {
       if (!controller.signal.aborted) setItems(result)
     }).catch(cause => {
-      if (!controller.signal.aborted) setLoadError(signal.aborted ? "El plan sanitario tardó demasiado en cargar."
-        : cause instanceof Error ? cause.message : "No pudimos cargar el plan sanitario.")
+      if (!controller.signal.aborted) setLoadError(
+        cause instanceof RequestTimeoutError ? "El plan sanitario tardó demasiado en cargar."
+          : cause instanceof Error ? cause.message : "No pudimos cargar el plan sanitario.")
     })
     return () => controller.abort()
   }, [attempt])

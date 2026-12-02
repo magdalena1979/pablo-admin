@@ -23,7 +23,7 @@ await db.exec(`
 try {
   const dir = resolve("supabase/migrations")
   const migrations = (await readdir(dir)).filter(name => name.endsWith(".sql") && !name.includes("demo") &&
-    Number(name.slice(0,3)) <= 54).sort()
+    (Number(name.slice(0,3)) <= 54 || Number(name.slice(0,3)) >= 72)).sort()
   for (const name of migrations) {
     // gen_random_uuid is built into this PostgreSQL; pgcrypto is not bundled.
     const sql = (await readFile(join(dir,name), "utf8")).replace("create extension if not exists pgcrypto;", "")
@@ -131,6 +131,41 @@ try {
   checks++;console.log("PASS: direct stock writes are forbidden")
   await assert.rejects(()=>db.query("select public.revert_livestock_import($1,'test')",[first.sessions[0].import_id]),/caravanas utilizadas/)
   checks++;console.log("PASS: generic reversal cannot invalidate used tag links")
+  await receive(2100,2101)
+  const noVisual = number => row(number, { tag: "", rawCsv: { EID: eid(number), Fecha: "2025-05-10" } })
+  const optionalVisual = await confirm("optional-visual", [noVisual(2100), noVisual(2101), noVisual(1857)])
+  assert.equal(optionalVisual.created, 2)
+  assert.equal(optionalVisual.existing, 1)
+  assert.deepEqual((await db.query("select tag_number from animals where electronic_id in ($1,$2,$3) order by electronic_id",
+    [eid(1857), eid(2100), eid(2101)])).rows, [{ tag_number: "1857" }, { tag_number: null }, { tag_number: null }])
+  checks++;console.log("PASS: missing visual tags stay empty for new animals and preserve existing tags")
+  await mustRollback("missing EID", [row(2100, { eid: "" })], /EID válido/)
+  await mustRollback("explicit visual conflict", [row(1857, { tag: "otro" })], /conflicto de caravana visual/)
+  const autoVisual = { ...row(1857), row: 3, eid: "", reviewPending: true, date: "2025-05-13",
+    destination: { farmId }, rawCsv: { "Número de etiqueta": "1857", Fecha: "2025-05-13" } }
+  const unknownVisual = { ...autoVisual, row: 4, tag: "0007", rawCsv: { "Número de etiqueta": "0007", Fecha: "2025-05-13" } }
+  const mixedIdentity = await confirm("mixed-identity", [autoVisual, unknownVisual])
+  assert.equal(mixedIdentity.existing, 1)
+  assert.equal(mixedIdentity.pending, 1)
+  assert.equal((await confirm("mixed-identity", [autoVisual, unknownVisual])).already_imported, true)
+  const animalId = (await db.query("select id from animals where electronic_id=$1",[eid(1857)])).rows[0].id
+  const updateIdentifiers = (visual,electronic,oldVisual,oldElectronic) =>
+    db.query("select public.update_animal_identifiers($1,$2,$3,$4,$5)",[animalId,visual,electronic,oldVisual,oldElectronic])
+  await assert.rejects(() => updateIdentifiers("0007",eid(1858),"1857",eid(1857)),/otro animal/)
+  await receive(2102,2102)
+  await updateIdentifiers("0007",eid(2102),"1857",eid(1857))
+  assert.equal((await db.query("select count(*) n from ear_tags where animal_id=$1 and status='utilizada'",[animalId])).rows[0].n,2)
+  const matches = (await db.query("select * from public.list_animal_pending_readings($1)",[animalId])).rows
+  assert.equal(matches.length,1)
+  assert.equal(matches[0].visual_tag,"0007")
+  const link = () => db.query("select public.link_animal_pending_reading($1,$2,$3)",[animalId,mixedIdentity.confirmation_id,4])
+  await link(); await link()
+  const linked = (await db.query("select metadata from animal_events where animal_id=$1 and source_key=$2",
+    [animalId,`pendiente:${mixedIdentity.confirmation_id}:4`])).rows
+  assert.equal(linked.length,1)
+  assert.deepEqual(linked[0].metadata.rawCsv,unknownVisual.rawCsv)
+  assert.equal((await confirm("mixed-identity", [autoVisual, unknownVisual])).pending,0)
+  checks++;console.log("PASS: visual-only rows match within the chosen farm or remain pending for manual linking")
   await db.query("select set_config('request.jwt.claim.sub',$1,false)",[employee])
   assert.equal((await db.query("select count(*) n from ear_tag_session_links")).rows[0].n,0)
   assert.equal((await db.query("select count(*) n from gallagher_csv_confirmations")).rows[0].n,0)

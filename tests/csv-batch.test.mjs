@@ -11,7 +11,7 @@ const result=()=>({confirmation_id:"confirmation",already_imported:false,reading
 function callbacks(overrides={}){return{confirm:async()=>result(),progress:()=>{},success:()=>{},failure:()=>{},shouldStop:()=>false,...overrides}}
 test("batch includes unique ready files only; imported, empty and conflicted CSV stay excluded",()=>{
   const ready=file("a"),done={...file("b"),confirmation:result()},empty={...file("c"),rows:[],empty:true},conflict=file("d")
-  conflict.rows[0].result="sin_alta"
+  conflict.rows[0].result="conflicto"
   const duplicate={...ready,file:{...ready.file,id:"duplicate"}},bad={...file("e"),error:"CSV inválido"},failed=file("f")
   const eligible=eligibleCsvBatch([ready,done,empty,conflict,duplicate,bad,failed],{},{f:"Error al guardar"})
   assert.deepEqual(eligible.map(item=>item.file.id),["a"])

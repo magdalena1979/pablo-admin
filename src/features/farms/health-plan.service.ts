@@ -4,6 +4,7 @@ export const healthActionTypes = {
   vacunacion: "Vacunación", desparasitacion: "Desparasitación", sangrado: "Sangrado",
   tratamiento: "Tratamiento", raspaje_toros: "Raspaje de toros", control_clinico: "Control clínico",
   otro: "Otro trabajo sanitario",
+  tacto: "Tacto",
 } as const
 
 export type HealthActionType = keyof typeof healthActionTypes

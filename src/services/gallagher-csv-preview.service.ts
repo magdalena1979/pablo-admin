@@ -7,7 +7,7 @@ import { findConfirmedCsvs, type CsvConfirmationResult } from "./gallagher-csv-c
 import { csvDestinationBlocker, type CsvDestination, type CsvSessionType, type CsvHealthLink } from "@/features/livestock/csv-confirmation"
 
 export interface CsvFileInfo { id: string; name: string; size: number }
-export interface CsvFileReview { sessionType?: CsvSessionType; healthLinks?: Record<string, CsvHealthLink>; file: CsvFileInfo; hash: string; headers: string[]; rawRows: Record<string,string>[]; rows: MatchedReading[]; error: string; empty: boolean; confirmation?:CsvConfirmationResult }
+export interface CsvFileReview { destination?: CsvDestination; sessionType?: CsvSessionType; healthLinks?: Record<string, CsvHealthLink>; file: CsvFileInfo; hash: string; headers: string[]; rawRows: Record<string,string>[]; rows: MatchedReading[]; error: string; empty: boolean; confirmation?:CsvConfirmationResult }
 const one = <T,>(value: T | T[] | null): T | null => Array.isArray(value) ? value[0] ?? null : value
 const chunks = <T,>(values: T[], size: number): T[][] => Array.from({ length: Math.ceil(values.length / size) }, (_, index) => values.slice(index * size, (index + 1) * size))
 
@@ -67,7 +67,7 @@ export async function reviewGallagherCsv(files: File[], signal: AbortSignal, pro
   return pending.map(file => {
     const rows = matchReadings(file.readings, stock, knownAnimals)
     const destinationError = csvDestinationBlocker(rows, destination)
-    return { file: file.file, hash: file.hash, headers: file.headers, rawRows: file.rawRows,
+    return { destination, file: file.file, hash: file.hash, headers: file.headers, rawRows: file.rawRows,
       error: file.error || destinationError, empty: file.empty,
       confirmation: destinationError ? undefined : confirmed[file.hash], rows }
   })

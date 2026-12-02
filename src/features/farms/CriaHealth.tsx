@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react"
 import { AppSelect } from "@/components/ui/AppSelect"
+import { RequestTimeoutError, withRequestTimeout } from "@/lib/request-timeout"
 import { formatLivestockDate } from "./livestock-date"
 import { HealthPlanPanel } from "./HealthPlanPanel"
 import {
@@ -24,13 +25,12 @@ export function CriaHealth({ farmId, renspaId, active }: { farmId: string; rensp
   useEffect(() => {
     if (!active || showPlan || (lastRead.current?.key === requestKey && Date.now() - lastRead.current.at < 30_000)) return
     const controller = new AbortController()
-    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(20_000)])
     setError("")
-    async function load() {
+    async function load(signal: AbortSignal) {
       let result = legacyRecords.current ? null : await loadImportedHealthPage(farmId, renspaId, filter, source, page, signal)
       if (!result) {
         const previous = legacyRecords.current ?? await loadImportedHealth(farmId, renspaId, signal)
-        if (controller.signal.aborted) return
+        if (signal.aborted) return
         legacyRecords.current = previous
         const byType = previous.filter(row => row.type === filter)
         const sources = [...new Map(byType.map(row => [sourceKey(row), row])).values()]
@@ -40,15 +40,15 @@ export function CriaHealth({ farmId, renspaId, active }: { farmId: string; rensp
           rows: matching.slice((page - 1) * importedHealthPageSize, page * importedHealthPageSize),
         }
       }
-      if (!controller.signal.aborted) {
+      if (!signal.aborted) {
         lastRead.current = { key: requestKey, at: Date.now() }
         setLoaded({ key: requestKey, type: filter, result })
       }
     }
-    void load().catch(cause => {
+    void withRequestTimeout(controller.signal, 20_000, load).catch(cause => {
       if (!controller.signal.aborted) {
         const code = cause && typeof cause === "object" && "code" in cause ? String(cause.code) : ""
-        setError(signal.aborted ? "La consulta de sanidad tardó demasiado." :
+        setError(cause instanceof RequestTimeoutError ? "La consulta de sanidad tardó demasiado." :
           `No pudimos cargar los registros de sanidad.${code ? ` (${code})` : ""}`)
       }
     })
