@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from "react"
-import { ArrowLeft, Check, HeartPulse, Pencil, Plus } from "lucide-react"
+import { ArrowLeft, Check, HeartPulse, Pencil } from "lucide-react"
 import { useAuth } from "@/app/providers/AuthProvider"
 import { useFarmScope } from "@/app/providers/FarmScopeProvider"
 import { AppSelect } from "@/components/ui/AppSelect"
-import { PageHeader } from "@/components/ui/Presentation"
+import { AddButton, PageHeader } from "@/components/ui/Presentation"
 import { RequestTimeoutError, withRequestTimeout } from "@/lib/request-timeout"
 import {
   healthActionTypes, listGeneralHealthPlan, saveHealthPlanItem,
@@ -114,8 +114,8 @@ function GeneralHealthPlanEditor() {
   }
 
   return <section className="page general-health-plan">
-    <div className="compact-list-heading general-health-plan-heading"><PageHeader title="Plan sanitario" actions={items &&
-      <button type="button" className="primary-button" onClick={() => edit()}><Plus size={18}/> Nuevo trabajo</button>}/>
+    <div className="compact-list-heading general-health-plan-heading"><PageHeader title="Plan sanitario" addAction={items &&
+      <AddButton label="Nuevo trabajo" onClick={() => edit()}/>}/>
     </div>
     {notice && <p role="status">{notice}</p>}
     {draft && <dialog ref={editorDialog} className="dialog-card health-plan-editor-dialog" aria-labelledby="health-plan-editor-title"

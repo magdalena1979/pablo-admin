@@ -11,6 +11,7 @@ Omitir las descripciones introductorias debajo del título. Mantener los datos d
 - Tabla con `panel data-panel`, `table-wrap` y `data-table`. El encabezado de columna usa 12 px y las celdas usan 13 px. Mantener las acciones de cada fila con `table-action` o `text-button` y mostrar los estados vacíos dentro de la tabla.
 - Los tamaños se definen en `src/styles/tokens.css` y se aplican en `src/styles/design-system.css`. Conservar en CSS local solo la distribución propia de cada vista. En pantallas angostas los filtros se acomodan en filas y la tabla admite desplazamiento horizontal.
 - Para desplegables de selección simple, usar `AppSelect` con opciones `<option>`. El menú se ancla al campo en celular y escritorio, y conserva la validación del formulario.
+- Para altas en encabezados, usar `AddButton` con un nombre accesible. En `PageHeader`, pasarlo mediante `addAction`. En móvil se muestra solo el ícono **+**, a la derecha del título y en la misma fila, con un área táctil mínima de 44 × 44 px. Las demás acciones conservan su etiqueta y pueden pasar a la fila siguiente.
 
 ## Alcance y auditoría
 

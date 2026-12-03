@@ -36,7 +36,8 @@ export function AppShell() {
   const activeFarm = farms.find(farm => farm.id === farmId)
   const params = new URLSearchParams(location.search)
   const currentTab = (params.get("tab") || "hacienda") === "hacienda" && params.get("vista") === "animales" ? "animales" : params.get("tab") || "hacienda"
-  const clientId = location.pathname === "/clientes" ? params.get("cliente") : null
+  const clientId = /^\/clientes\/?$/.test(location.pathname) ? params.get("cliente") : null
+  const currentClientAction = clientId ? params.get("accion") : null
   const clientAction = (action: string) => `/clientes?${new URLSearchParams({ cliente: clientId ?? "", accion: action })}`
   const canReceive = profile?.role === "super_admin"
   const links = generalLinks.filter(link =>
@@ -110,12 +111,13 @@ export function AppShell() {
         <ClipboardList size={20} aria-hidden="true"/><span>Trabajos</span>
       </Link>}
       {(canReceive || farmId) && <Link to={canReceive ? mobileReceptionPath : farmPath("caravanas")} state={canReceive && !clientId ? mobileReceptionState : undefined}
-        className="mobile-nav-item" aria-current={(farmId ? currentTab === "caravanas" : location.pathname === "/caravanas") ? "page" : undefined}>
+        className="mobile-nav-item" aria-current={(farmId ? currentTab === "caravanas" : currentClientAction === "caravanas" || location.pathname === "/caravanas") ? "page" : undefined}>
         <Tag size={20} aria-hidden="true"/><span>Caravanas</span>
       </Link>}
-      <NavLink to={farmId ? farmPath("importar") : clientId ? clientAction("csv") : "/hacienda"} className="mobile-nav-item mobile-csv-link" aria-label="Importar CSV">
+      <Link to={farmId ? farmPath("importar") : clientId ? clientAction("csv") : "/hacienda"} className="mobile-nav-item mobile-csv-link" aria-label="Importar CSV"
+        aria-current={(farmId ? currentTab === "importar" : currentClientAction === "csv" || location.pathname === "/hacienda") ? "page" : undefined}>
         <Plus size={18} aria-hidden="true"/><span>CSV</span>
-      </NavLink>
+      </Link>
     </nav>
   </div>
 }

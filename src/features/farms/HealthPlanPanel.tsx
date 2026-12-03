@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react"
+import { ChevronLeft, ChevronRight } from "lucide-react"
 import { withRequestTimeout } from "@/lib/request-timeout"
 import {
   listFarmHealthPlanCalendar, listFarmHealthPlanCompletions, listRecentHealthPlanUses,
@@ -66,10 +67,10 @@ export function HealthPlanPanel({ farmId }: { farmId: string }) {
       : <>
         <div className="plan-year-controls" role="group" aria-label="Año de seguimiento">
           <button type="button" className="secondary-button" aria-label="Año anterior" disabled={year <= 1900}
-            onClick={() => changeYear(year - 1)}>Año anterior</button>
+            onClick={() => changeYear(year - 1)}><ChevronLeft size={20} aria-hidden="true"/><span>Año anterior</span></button>
           <strong aria-live="polite">{year}</strong>
           <button type="button" className="secondary-button" aria-label="Año siguiente" disabled={year >= 2099}
-            onClick={() => changeYear(year + 1)}>Año siguiente</button>
+            onClick={() => changeYear(year + 1)}><span>Año siguiente</span><ChevronRight size={20} aria-hidden="true"/></button>
         </div>
         {progressError ? <div className="data-error" role="alert">{progressError}
           <button type="button" className="secondary-button" onClick={() => retryProgress(value => value + 1)}>Reintentar</button>

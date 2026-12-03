@@ -32,22 +32,27 @@ export function GallagherFilesPage(){
  const [renspa,setRenspa]=useState(""),[status,setStatus]=useState("")
  const [catalog, setCatalog] = useState<Awaited<ReturnType<typeof loadDestinations>>>([])
  const [catalogError, setCatalogError] = useState(false)
+ const [catalogLoading, setCatalogLoading] = useState(true)
  const [catalogRetry, setCatalogRetry] = useState(0)
  const [page, setPage] = useState(1)
  const [total, setTotal] = useState(0)
 
  useEffect(() => {
    let active = true
+   setCatalogLoading(true)
    setCatalogError(false)
    void loadDestinations().then(rows => {
      if (active) setCatalog(rows)
    }).catch(() => {
      if (active) setCatalogError(true)
+   }).finally(() => {
+     if (active) setCatalogLoading(false)
    })
    return () => { active = false }
  }, [catalogRetry])
 
  useEffect(() => {
+   if (sharedCsvId) return
    if (!supabase) {
      setError("Supabase no está configurado.")
      setLoading(false)
@@ -106,7 +111,7 @@ export function GallagherFilesPage(){
        }
      })
    return () => controller.abort()
- }, [clientId, farmId, renspa, status, page, reload])
+ }, [clientId, farmId, renspa, status, page, reload, sharedCsvId])
 
  const clients = [...new Map(catalog.flatMap(({ client }) =>
    client ? [[client.id, client.legal_name] as const] : []
@@ -114,8 +119,12 @@ export function GallagherFilesPage(){
  const farms = catalog.filter(farm => !clientId || farm.client?.id === clientId)
  const renspas = farms.filter(farm => !farmId || farm.id === farmId).flatMap(farm => farm.renspas)
  const pages = Math.max(1, Math.ceil(total / pageSize))
+ if (sharedCsvId) return <section className="page compact-list-page gallagher-files-page">
+   <CsvImportPanel key={sharedCsvId} sharedCsvId={sharedCsvId} pageTitle="Importar CSV compartido" backTo="/hacienda"
+     sharedCatalog={{ farms: catalog, loading: catalogLoading, error: catalogError, retry: () => setCatalogRetry(value => value + 1) }}/>
+ </section>
  return <section className="page compact-list-page gallagher-files-page">
- <CsvImportPanel key={sharedCsvId} sharedCsvId={sharedCsvId} pageTitle="Sesiones de Gallagher" onConfirmed={() => { setPage(1); setReload(value => value + 1) }}/>
+ <CsvImportPanel pageTitle="Sesiones de Gallagher" onConfirmed={() => { setPage(1); setReload(value => value + 1) }}/>
  {catalogError && <div className="data-error" role="alert">No pudimos cargar los destinos.
    <button className="secondary-button" onClick={() => setCatalogRetry(value => value + 1)}>Reintentar</button>
  </div>}

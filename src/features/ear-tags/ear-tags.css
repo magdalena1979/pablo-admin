@@ -84,7 +84,6 @@
 }
 #root .tag-entry-page .tag-receipt-scoped { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .tag-receipt-context { margin: 0 0 8px; color: var(--ui-text-secondary); font-size: 13px; }
-.tag-mobile-create-label { display: none; }
 
 @media (max-width: 760px) {
   #root .ear-tags-page :is(.tag-desktop-table, .tag-list-filters) { display: none; }
@@ -94,7 +93,6 @@
     gap: 8px;
   }
   #root .ear-tags-page .compact-list-heading .ui-page-icon { display: none; }
-  .tag-mobile-create-label { display: inline; }
 }
 
 @media (max-width: 760px) {

@@ -1,7 +1,7 @@
 import { AppSelect } from "@/components/ui/AppSelect"
 import { RequestTimeoutError, withRequestTimeout } from "@/lib/request-timeout"
 import { Plus, Upload } from "lucide-react"
-import { PageHeader, Badge } from "@/components/ui/Presentation"
+import { AddButton, PageHeader, Badge } from "@/components/ui/Presentation"
 import { Component, useEffect, useRef, useState, type ReactNode } from "react"
 import { Link, useParams, useSearchParams } from "react-router-dom"
 import { clientsService, type ClientRecord } from "@/services/clients.service"
@@ -304,8 +304,10 @@ function EstablishmentContent({ id }: { id: string }) {
       <section className="panel establishment-data-panel" aria-label="Registros sanitarios">
         <header className="establishment-registry-header">
           <h2>RENSPA</h2>
-          {profile?.role === "super_admin" && <Link className="secondary-button"
-            to={`/clientes?${new URLSearchParams({ cliente: client.id, campo: id, accion: "renspa", renspa: renspaId })}`}>Agregar RENSPA</Link>}
+          {profile?.role === "super_admin" && <Link className="secondary-button ui-add-button" aria-label="Agregar RENSPA" title="Agregar RENSPA"
+            to={`/clientes?${new URLSearchParams({ cliente: client.id, campo: id, accion: "renspa", renspa: renspaId })}`}>
+            <Plus size={20} aria-hidden="true"/><span className="ui-add-label">Agregar RENSPA</span>
+          </Link>}
         </header>
         <div className="table-wrap"><table className="data-table" aria-label="RENSPA del establecimiento">
           <thead><tr><th scope="col">RENSPA</th><th scope="col">CUIG</th><th scope="col">CV</th></tr></thead>
@@ -469,12 +471,9 @@ function EstablishmentWorks({ farm, renspaId, renspaFilter, onPlanLinked }: {
 
   return <div className="establishment-works">
     <div className="compact-list-heading">
-      <PageHeader title="Trabajos realizados" actions={canRegister && <>
-        <button type="button" className="primary-button" onClick={() => setCreating(true)}>
-          <Plus size={17} aria-hidden="true"/>Trabajo manual
-        </button>
+      <PageHeader title="Trabajos realizados" addAction={canRegister && <AddButton label="Trabajo manual" onClick={() => setCreating(true)}/>} actions={canRegister &&
         <Link className="secondary-button" to={`/trabajos?${new URLSearchParams({ establecimiento: farm.id })}`}>Facturación</Link>
-      </>}/>
+      }/>
     </div>
     {renspaFilter && <div className="toolbar compact-list-filters">{renspaFilter}</div>}
     {canRegister && loading && <p role="status">Cargando trabajos manuales…</p>}

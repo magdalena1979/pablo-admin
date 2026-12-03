@@ -6,16 +6,65 @@
 
 .clients-mobile-list { display: none; }
 
+.client-details-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: var(--ui-space-2);
+}
+
+#root .client-edit-button {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+}
+
+.client-farms-heading {
+  display: flex;
+  justify-content: space-between;
+  margin-block: var(--ui-space-4) var(--ui-space-2);
+}
+
+.client-farms-heading h2,
+.client-farm-card .form-section-title h2 {
+  margin: 0;
+}
+
+.client-farm-card h2 a {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ui-space-1);
+  overflow-wrap: anywhere;
+}
+
+.client-farm-card h2 svg { flex-shrink: 0; }
+
 @media (max-width: 760px) {
   #root .clients-compact-heading > .page-heading {
     flex-direction: row;
-    flex-wrap: nowrap;
     align-items: center;
     gap: 8px;
   }
   #root .clients-compact-heading h1 { font-size: 20px; line-height: 1.2; overflow-wrap: anywhere; }
-  #root .clients-compact-heading .ui-page-actions { flex-shrink: 0; }
-  #root .clients-compact-heading .primary-button { min-width: 44px; padding-inline: 10px; }
+
+  #root .client-detail-heading .ui-page-actions { display: none; }
+  #root .client-details-card .client-details {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--ui-space-2) var(--ui-space-3);
+  }
+  #root .client-details-card .client-details > :last-child:nth-child(odd) { grid-column: 1 / -1; }
+  #root .client-details-card .client-details dt { margin-bottom: var(--ui-space-1); }
+  #root .client-farm-card .form-section-title {
+    flex-direction: row;
+    justify-content: space-between;
+    gap: var(--ui-space-2);
+    margin-bottom: var(--ui-space-2);
+  }
+  #root .client-farm-card .form-section-title > div { min-width: 0; }
+  #root .registration .client-farm-card > .client-empty-note { margin: 0; }
+
   .clients-desktop-grid { display: none; }
 
   #root .clients-list .clients-mobile-list {

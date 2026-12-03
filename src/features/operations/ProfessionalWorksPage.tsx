@@ -1,10 +1,9 @@
 import { AppSelect } from "@/components/ui/AppSelect"
 import { useEffect, useRef, useState, type FormEvent } from "react"
-import { Plus } from "lucide-react"
 import { Navigate, useSearchParams } from "react-router-dom"
 import { useAuth } from "@/app/providers/AuthProvider"
 import { useFarmScope } from "@/app/providers/FarmScopeProvider"
-import { Badge, PageHeader } from "@/components/ui/Presentation"
+import { AddButton, Badge, PageHeader } from "@/components/ui/Presentation"
 import { createRequestId } from "@/lib/request-id"
 import { professionalWorksService, type InvoiceDetails } from "@/services/professional-works.service"
 
@@ -116,12 +115,12 @@ function WorksTable() {
 
   return <section className="page compact-list-page">
     <div className="compact-list-heading">
-      <PageHeader title="Trabajos" actions={<><button type="button" className="primary-button"
+      <PageHeader title="Trabajos" addAction={<AddButton label="Trabajo manual"
         disabled={loading || loadingFarms || !farms.length || Boolean(loadError)}
-        onClick={() => setCreating(true)}><Plus size={17} aria-hidden="true"/>Trabajo manual</button>
+        onClick={() => setCreating(true)}/>} actions={
         <button type="button" className="secondary-button"
           disabled={!selectedClient || loading || invoicing || Boolean(updating) || Boolean(loadError)}
-          onClick={() => setInvoiceOpen(true)}>Registrar factura</button></>}/>
+          onClick={() => setInvoiceOpen(true)}>Registrar factura</button>}/>
     </div>
     {changeError && <p className="form-error" role="alert">{changeError}</p>}
     {invoiceNotice && <div className="success-strip" role="status">{invoiceNotice}</div>}

@@ -26,30 +26,25 @@
 }
 
 .csv-shared-intake {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 10px 12px;
-  margin-bottom: 12px;
-}
-
-.csv-shared-intake-heading {
-  display: flex;
-  flex: 1;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.csv-shared-intake-heading .icon-button {
   display: grid;
-  place-items: center;
-  min-width: 44px;
-  min-height: 44px;
-  border-radius: var(--ui-radius-sm);
+  gap: var(--ui-space-2);
+  max-width: 720px;
+  padding: var(--ui-space-4);
 }
+
+.csv-shared-intake :is(h2, p) { margin: 0; }
+.csv-shared-intake p { color: var(--ui-text-secondary); }
+
+.csv-shared-intake :is(form, .form-grid) {
+  display: grid;
+  gap: var(--ui-space-3);
+}
+.csv-shared-intake form { margin-top: var(--ui-space-2); }
+.csv-shared-intake > .primary-button,
+.csv-shared-intake form > .primary-button { justify-self: start; }
 
 @media (max-width: 760px) {
-  .csv-shared-intake { display: grid; gap: 4px; }
-  .csv-shared-intake > .primary-button { justify-content: center; }
+  .csv-shared-intake { padding: var(--ui-space-3); }
+  .csv-shared-intake > .primary-button,
+  .csv-shared-intake form > .primary-button { justify-self: stretch; min-height: 44px; }
 }

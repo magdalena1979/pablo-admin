@@ -9,7 +9,7 @@ import { summarizeCsvObservations } from "@/features/farms/cria-tacto"
 import { missingGallagherTags } from "./GallagherTagRegistrationDialog"
 import "./csv-import-dialog.css"
 
-export function CsvImportDialog({files,confirmed,errors,busy,progress,canConfirm,onConfirm,onCancel,onReview,onRegisterTags,onSessionTypeChange,onHealthLinkChange}:{files:CsvFileReview[];confirmed:Record<string,CsvConfirmationResult>;errors:Record<string,string>;busy:boolean;progress:string;canConfirm:boolean;onConfirm():void;onCancel():void;onReview():void;onRegisterTags?(file:CsvFileReview):void;onSessionTypeChange(file:CsvFileReview,type:CsvSessionType):void;onHealthLinkChange(file:CsvFileReview,farmId:string,link:CsvHealthLink):void}){
+export function CsvImportDialog({files,confirmed,errors,busy,progress,canConfirm,destinationLabel,onConfirm,onCancel,onReview,onRegisterTags,onSessionTypeChange,onHealthLinkChange}:{files:CsvFileReview[];confirmed:Record<string,CsvConfirmationResult>;errors:Record<string,string>;busy:boolean;progress:string;canConfirm:boolean;destinationLabel?:string;onConfirm():void;onCancel():void;onReview():void;onRegisterTags?(file:CsvFileReview):void;onSessionTypeChange(file:CsvFileReview,type:CsvSessionType):void;onHealthLinkChange(file:CsvFileReview,farmId:string,link:CsvHealthLink):void}){
  const ref=useRef<HTMLDialogElement>(null)
  const [finalCheck,setFinalCheck]=useState(false)
  useEffect(()=>{const previous=document.activeElement as HTMLElement|null;const dialog=ref.current;dialog?.showModal();return()=>{dialog?.close();previous?.focus()}},[])
@@ -37,6 +37,7 @@ export function CsvImportDialog({files,confirmed,errors,busy,progress,canConfirm
  return <dialog ref={ref} className="csv-import-dialog" aria-labelledby="csv-import-title" onCancel={event=>{event.preventDefault();if(!busy)onCancel()}}>
  <header><div className="csv-import-dialog-icon" aria-hidden="true"><FileUp size={22}/></div><div><h2 id="csv-import-title">Revisar importación</h2>{files.length>1&&<p>{files.length} archivos seleccionados</p>}</div><button className="csv-dialog-close" disabled={busy} aria-label="Cerrar revisión" onClick={onCancel}><X size={20}/></button></header>
  <div className="csv-import-dialog-content">
+ {destinationLabel && <p><strong>Destino elegido</strong><br/>{destinationLabel}</p>}
  {files.map(file=>{
   const done=!file.error&&confirmed[file.hash],reason=errors[file.file.id]||csvConfirmationBlocker(file)
   const owners=[...new Map(file.rows.flatMap(row=>row.registration?[[`${row.registration.farmId}:${row.registration.renspaId}`,row.registration] as const]:[])).values()]
@@ -109,7 +110,7 @@ export function CsvImportDialog({files,confirmed,errors,busy,progress,canConfirm
  })}
  {busy?<p className="csv-dialog-status" role="status">{progress||"Guardando sesiones…"}</p>:ready.length>0?<p className="csv-dialog-status">Se {ready.length===1?"guardará 1 archivo":"guardarán "+ready.length+" archivos"}{files.length>ready.length?". Los demás no se importarán":""}.</p>:saved===files.length?<p role="status">Todos los archivos están guardados.</p>:<p>No hay archivos listos para guardar.</p>}
  </div>
- <footer><button className="secondary-button" disabled={busy} onClick={onCancel}>{saved?"Cerrar":"Cancelar"}</button>{!busy&&ready.length===0&&saved<files.length&&<button className="secondary-button" onClick={onReview}>Revisar nuevamente</button>}{canConfirm&&ready.length>0&&<button className="primary-button" disabled={busy} onClick={requestConfirmation}>{busy?"Guardando…":"Confirmar y guardar"}</button>}</footer>
+ <footer><button className="secondary-button" disabled={busy} onClick={onCancel}>{saved?"Cerrar":destinationLabel?"Cambiar destino":"Cancelar"}</button>{!busy&&ready.length===0&&saved<files.length&&<button className="secondary-button" onClick={onReview}>Revisar nuevamente</button>}{canConfirm&&ready.length>0&&<button className="primary-button" disabled={busy} onClick={requestConfirmation}>{busy?"Guardando…":"Confirmar y guardar"}</button>}</footer>
  {finalCheck&&<PartialImportConfirmation count={ready.length} omitted={omitted} onBack={()=>setFinalCheck(false)} onConfirm={()=>{setFinalCheck(false);onConfirm()}}/>}
  </dialog>
 }

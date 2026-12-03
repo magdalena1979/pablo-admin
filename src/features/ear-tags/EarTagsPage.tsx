@@ -1,9 +1,9 @@
 import { AppSelect } from "@/components/ui/AppSelect"
-import { PageHeader } from "@/components/ui/Presentation"
+import { AddButton, PageHeader } from "@/components/ui/Presentation"
 import { useEffect, useRef, useState, type FormEvent } from "react"
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom"
 import { createRequestId } from "@/lib/request-id"
-import { Tag, ArrowLeft, Plus, Trash2 } from "lucide-react"
+import { Tag, ArrowLeft, Trash2 } from "lucide-react"
 import { useAuth } from "@/app/providers/AuthProvider"
 import { clientsService, type ClientRecord } from "@/services/clients.service"
 import { earTagsService, type BagInput, type TagReceipt } from "@/services/ear-tags.service"
@@ -84,7 +84,7 @@ export function EarTagsPage({ farmId = "", clientId = "", renspaId = "", onRensp
   const filterRenspas = filterFarms.filter(farm => !filterFarm || farm.id === filterFarm).flatMap(farm => farm.renspas)
   const lots = receipts.flatMap(receipt => {
     const related = registrations.get(receipt.renspaId)
-    if (farmId && !related) return []
+    if ((farmId || clientId) && !related) return []
     if (renspaId && receipt.renspaId !== renspaId) return []
     return [{ receipt, related }]
   })
@@ -107,19 +107,23 @@ export function EarTagsPage({ farmId = "", clientId = "", renspaId = "", onRensp
       {!farmId && <Link to={backTo ?? "/inicio"} className="text-button compact-back" aria-label={backTo ? "Volver al cliente" : "Volver a Inicio"}>
         <ArrowLeft size={20} aria-hidden="true"/>
       </Link>}
-      <PageHeader title="Caravanas" icon={farmId ? <Tag size={27}/> : undefined} actions={canReceive && <button type="button" className="primary-button" aria-label={creating ? "Seguir cargando" : "Agregar recepción"} title="Agregar recepción" disabled={loading || Boolean(loadError)} onClick={() => { setSaved(""); setShowLots(false); setCreating(true) }}><Plus size={20} aria-hidden="true"/><span className="tag-mobile-create-label">{creating ? "Continuar" : "Agregar"}</span></button>}/>
+      <PageHeader title="Caravanas" icon={farmId ? <Tag size={27}/> : undefined}
+        addAction={canReceive && !creating && <AddButton label="Agregar recepción" disabled={loading || Boolean(loadError)}
+          onClick={() => { setSaved(""); setShowLots(false); setCreating(true) }}/>}
+        actions={canReceive && creating && <button type="button" className="primary-button" disabled={loading || Boolean(loadError)}
+          onClick={() => setShowLots(false)}>Continuar</button>}/>
     </div>
     {saved && <div className="success-strip" role="status">{saved}</div>}
     {loadError && <div className="data-error" role="alert"><strong>No pudimos cargar las recepciones</strong><span>{loadError}</span><button className="secondary-button" onClick={() => void load()}>Reintentar</button></div>}
     {loading ? <div className="loading-panel">Cargando caravanas…</div> : !loadError && <>
       <div className="toolbar compact-list-filters tag-list-filters">
         {!farmId && <>
-          <AppSelect aria-label="Filtrar por cliente" value={filterClient} onChange={event => {
+          {!clientId && <AppSelect aria-label="Filtrar por cliente" value={filterClient} onChange={event => {
             setFilterClient(event.target.value); setFilterFarm(""); setFilterRenspa("")
           }}>
             <option value="">Todos los clientes</option>
             {clients.map(client => <option key={client.id} value={client.id}>{client.legalName}</option>)}
-          </AppSelect>
+          </AppSelect>}
           <AppSelect aria-label="Filtrar por establecimiento" value={filterFarm} onChange={event => {
             setFilterFarm(event.target.value); setFilterRenspa("")
           }}>
@@ -295,7 +299,7 @@ function BagForm({ clients, onClose, onSaved, active, onBackToLots, initialClien
         </fieldset>
         <fieldset className="tag-step-fields" hidden={mobile && (step !== 2 || Boolean(review))} disabled={mobile && (step !== 2 || Boolean(review))}>
         {mobile && <p className="tag-receipt-context"><strong>{selectedFarm?.name}</strong> · {draft.declaredQuantity} caravanas</p>}
-        <section className="form-section tag-destination-section"><div className="form-section-title"><h2><span className="tag-desktop-text">Destino por cantidades</span><span className="tag-mobile-text">Destinos</span></h2><button type="button" className="text-button" onClick={() => changeAllocations([...allocations, { quantity: "", sex: "" }])}><Plus size={16}/>Agregar destino</button></div>
+        <section className="form-section tag-destination-section"><div className="form-section-title"><h2><span className="tag-desktop-text">Destino por cantidades</span><span className="tag-mobile-text">Destinos</span></h2><AddButton variant="text" label="Agregar destino" onClick={() => changeAllocations([...allocations, { quantity: "", sex: "" }])}/></div>
           {allocations.map((range, index) => {
             const { first, last } = ranges[index]
             const quantity = /^\d+$/.test(range.quantity) ? Number(range.quantity) : 0

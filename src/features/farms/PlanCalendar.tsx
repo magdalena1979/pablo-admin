@@ -1,5 +1,5 @@
-import { useState } from "react"
-import { ArrowLeft, Pencil } from "lucide-react"
+import { useEffect, useId, useRef, useState } from "react"
+import { ArrowLeft, ChevronDown, ChevronLeft, ChevronRight, Pencil } from "lucide-react"
 import { healthActionTypes, type HealthPlanCompletion, type ScheduledHealthPlanItem } from "./health-plan.service"
 import { formatLivestockDate } from "./livestock-date"
 import { healthPlanStageFor, healthPlanStages, type HealthPlanStage } from "./health-plan-stages"
@@ -43,6 +43,10 @@ export function PlanCalendar<T extends ScheduledHealthPlanItem>({ items, groups,
   const [selectedTypes, setSelectedTypes] = useState<string[]>([])
   const [byStage, setByStage] = useState(false)
   const [stage, setStage] = useState<HealthPlanStage | null>(null)
+  const filtersId = useId()
+  const titleRef = useRef<HTMLHeadingElement>(null)
+  const filtersRef = useRef<HTMLDivElement>(null)
+  const focusTitle = useRef(false)
   const types = new Set<string>(items.map(item => item.action_type))
   const activeGroups = selectedGroups.filter(group => groups.includes(group))
   const activeTypes = selectedTypes.filter(type => types.has(type))
@@ -66,8 +70,18 @@ export function PlanCalendar<T extends ScheduledHealthPlanItem>({ items, groups,
   const monthlyItems = selectedMonth?.items ?? unscheduled
   const selected = monthlyItems.find(item => item.id === itemId)
   const selectedCompletions = selected && selectedMonth ? completions(selected, selectedMonth.number) : []
+  const selectedFields = selected && assignedFields ? assignedFields(selected) : undefined
 
-  function openMonth(value: number, id = "") {
+  useEffect(() => {
+    if (!focusTitle.current) return
+    focusTitle.current = false
+    const title = titleRef.current
+    if (title?.getClientRects().length) title.focus()
+    else filtersRef.current?.querySelector("summary")?.focus()
+  }, [month])
+
+  function openMonth(value: number | null, id = "") {
+    focusTitle.current = month === null || value === null
     setMonth(value)
     setItemId(id)
   }
@@ -80,26 +94,26 @@ export function PlanCalendar<T extends ScheduledHealthPlanItem>({ items, groups,
     <header className="plan-calendar-heading">
       <div className="plan-calendar-title">
         {month !== null && <button className="plan-back-arrow secondary-button" type="button"
-          aria-label="Volver al calendario anual" title="Volver al calendario anual" onClick={() => setMonth(null)}>
+          aria-label="Volver al calendario anual" title="Volver al calendario anual" onClick={() => openMonth(null)}>
           <ArrowLeft size={18} aria-hidden="true"/>
         </button>}
-        <h2>{month === null ? "Calendario anual" : selectedMonth?.name ?? "Sin mes definido"}</h2>
+        <h2 ref={titleRef} tabIndex={-1}>{month === null ? "Calendario anual" : selectedMonth?.name ?? "Sin mes definido"}</h2>
       </div>
       {month === null && onOpenTable && <button className="plan-calendar-back" type="button" onClick={onOpenTable}>
         Cronograma
       </button>}
       {selectedMonth && <div className="plan-calendar-arrows">
         <button type="button" className="secondary-button" aria-label="Mes anterior" disabled={month === 1}
-          onClick={() => openMonth(selectedMonth.number - 1)}>Anterior</button>
+          onClick={() => openMonth(selectedMonth.number - 1)}><ChevronLeft size={20} aria-hidden="true"/><span>Anterior</span></button>
         <button type="button" className="secondary-button" aria-label="Mes siguiente" disabled={month === 12}
-          onClick={() => openMonth(selectedMonth.number + 1)}>Siguiente</button>
+          onClick={() => openMonth(selectedMonth.number + 1)}><span>Siguiente</span><ChevronRight size={20} aria-hidden="true"/></button>
       </div>}
     </header>
-    {month === null && <div className="plan-calendar-filters">
-      <CalendarFilter label="Grupos de animales" options={groups.map(value => ({ value, label: value || "Sin grupo", color: groupColor(value) }))}
+    {month === null && <div ref={filtersRef} className="plan-calendar-filters">
+      <CalendarFilter name={filtersId} label="Grupos de animales" options={groups.map(value => ({ value, label: value || "Sin grupo" }))}
         selected={activeGroups} onChange={setSelectedGroups}/>
-      <CalendarFilter label="Tipos de trabajo" options={Object.entries(healthActionTypes)
-        .map(([value, label], color) => ({ value, label, color })).filter(option => types.has(option.value))}
+      <CalendarFilter name={filtersId} label="Tipos de trabajo" options={Object.entries(healthActionTypes)
+        .map(([value, label]) => ({ value, label })).filter(option => types.has(option.value))}
         selected={activeTypes} onChange={setSelectedTypes}/>
       <div className="plan-stage-filter">
         <label className="plan-stage-toggle">
@@ -123,8 +137,9 @@ export function PlanCalendar<T extends ScheduledHealthPlanItem>({ items, groups,
           return <section className="plan-month-card" key={entry.number} aria-label={entry.name}>
             <h3 className="plan-month-card-heading">
               <button className="plan-month-open" type="button" aria-label={`Abrir ${entry.name}`}
+                aria-describedby={`${filtersId}-month-${entry.number}`}
                 onClick={() => openMonth(entry.number)}>{entry.name}</button>
-              <span className="plan-month-total">{entry.items.length} {entry.items.length === 1 ? "trabajo" : "trabajos"}</span>
+              <span className="plan-month-total" id={`${filtersId}-month-${entry.number}`}>{entry.items.length} {entry.items.length === 1 ? "trabajo" : "trabajos"}</span>
             </h3>
             {byStage && !!entry.stages.length && <div className="plan-stage-options">
               {entry.stages.map(value => <StageTag key={value} stage={value}/>)}
@@ -151,7 +166,7 @@ export function PlanCalendar<T extends ScheduledHealthPlanItem>({ items, groups,
         <ul className="plan-work-list" aria-label="Trabajos del mes">
           {monthlyItems.map(item => <li key={item.id}><button type="button" aria-expanded={item.id === selected?.id}
             onClick={() => setItemId(item.id === itemId ? "" : item.id)}>
-            <strong>{item.name}</strong>
+            <strong>{item.name}</strong><ChevronDown className="plan-work-chevron" size={18} aria-hidden="true"/>
             <span className="plan-month-row-tags">{groupTag(item.animal_group)}
               {byStage && selectedMonth && <StageTag stage={healthPlanStageFor(item.animal_group, selectedMonth.number)}/>}
               {progress && selectedMonth && <WorkStatus done={completions(item, selectedMonth.number).length > 0}/>}
@@ -169,10 +184,13 @@ export function PlanCalendar<T extends ScheduledHealthPlanItem>({ items, groups,
               {!!selectedCompletions.length && selected.planned_months.includes(selectedMonth.number) &&
                 <dd>{selectedCompletions.length} {selectedCompletions.length === 1 ? "jornada vinculada" : "jornadas vinculadas"}</dd>}
             </div>}
-            {assignedFields && <div><dt>Campos asignados</dt><dd>{assignedFields(selected).join(", ") || "Sin campos asignados"}</dd></div>}
           </dl>
           {onEdit && <button type="button" className="health-plan-edit" aria-label={`Editar ${selected.name}`}
             title="Editar trabajo" disabled={editDisabled} onClick={() => onEdit(selected)}><Pencil size={16} aria-hidden="true"/></button>}
+          {selectedFields && <details className="plan-work-fields">
+            <summary>Campos asignados ({selectedFields.length})</summary>
+            {selectedFields.length ? <ul>{selectedFields.map((field, index) => <li key={index}>{field}</li>)}</ul> : <p>Sin campos asignados.</p>}
+          </details>}
           {(selected.reference_product || selected.reference_dose || selected.reference_schedule) && <section
             className="plan-work-evidence" aria-label="Datos del Excel">
             <h4>Datos del Excel</h4>
@@ -198,23 +216,56 @@ function StageTag({ stage }: { stage: HealthPlanStage }) {
   return <span className="plan-stage-tag" data-stage={stage}>{healthPlanStages[stage]}</span>
 }
 
-function CalendarFilter({ label, options, selected, onChange }: {
+function CalendarFilter({ name, label, options, selected, onChange }: {
+  name: string
   label: string
-  options: Array<{ value: string; label: string; color: number }>
+  options: Array<{ value: string; label: string }>
   selected: string[]
   onChange(values: string[]): void
 }) {
-  return <fieldset className="plan-calendar-filter">
-    <legend>{label}</legend>
-    <div className="plan-calendar-filter-options">
-      {options.map(option => <label className="plan-group-tag plan-filter-chip" key={option.value} data-group-color={option.color}>
-        <input type="checkbox" checked={selected.includes(option.value)} onChange={event =>
-          onChange(event.target.checked ? [...selected, option.value] : selected.filter(value => value !== option.value))}/>
+  const dropdown = useRef<HTMLDetailsElement>(null)
+  const trigger = useRef<HTMLElement>(null)
+  const selection = selected.length === 1 ? options.find(option => option.value === selected[0])?.label
+    : selected.length > 1 ? `${selected.length} seleccionados` : "Todos"
+
+  useEffect(() => {
+    function dismissOutside(event: PointerEvent) {
+      const details = dropdown.current
+      if (details?.open && event.target instanceof Node && !details.contains(event.target)) details.open = false
+    }
+    document.addEventListener("pointerdown", dismissOutside)
+    return () => document.removeEventListener("pointerdown", dismissOutside)
+  }, [])
+
+  function close() {
+    if (dropdown.current) dropdown.current.open = false
+    trigger.current?.focus()
+  }
+
+  return <details ref={dropdown} name={name} className="plan-calendar-filter" onKeyDown={event => {
+    if (event.key === "Escape" && dropdown.current?.open) {
+      event.preventDefault()
+      close()
+    }
+  }}>
+    <summary ref={trigger}>
+      <span><strong>{label}</strong><span>{selection}</span></span>
+      <ChevronDown size={16} aria-hidden="true"/>
+    </summary>
+    <fieldset className="plan-calendar-filter-options" aria-label={label}>
+      {options.map(option => <label key={option.value}>
+        <input type="checkbox" checked={selected.includes(option.value)} onChange={event => {
+          onChange(event.target.checked ? [...selected, option.value] : selected.filter(value => value !== option.value))
+          if (window.matchMedia("(max-width: 760px)").matches) close()
+        }}/>
         {option.label}
       </label>)}
-      {!!selected.length && <button type="button" className="plan-calendar-back" onClick={() => onChange([])}>Limpiar selección</button>}
-    </div>
-  </fieldset>
+      <div className="plan-calendar-filter-actions">
+        {!!selected.length && <button type="button" className="text-button" onClick={() => { onChange([]); close() }}>Limpiar</button>}
+        <button type="button" className="text-button plan-calendar-filter-done" onClick={close}>Listo</button>
+      </div>
+    </fieldset>
+  </details>
 }
 
 function WorkStatus({ done }: { done: boolean }) {

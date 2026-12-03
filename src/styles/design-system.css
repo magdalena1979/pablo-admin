@@ -18,6 +18,8 @@
 #root .ui-page-title-group{display:flex;align-items:center;gap:16px;min-width:0}
 #root .ui-page-icon{display:grid;place-items:center;width:54px;height:54px;flex:0 0 54px;background:var(--ui-primary-soft);border-radius:var(--ui-radius-lg);color:var(--ui-primary)}
 #root .ui-page-actions{display:flex;gap:12px;flex-shrink:0;align-items:center}
+#root .ui-page-heading > .ui-add-button{margin-inline-start:auto}
+#root .ui-add-button .ui-add-label{font:inherit;color:inherit}
 #root .ui-page-title-group h1{margin:0 0 6px}
 #root .drive-review-heading .ui-page-title-group h1{margin:0}
 #root :is(.primary-button,.secondary-button,.outline-button,.destructive-button){display:inline-flex;align-items:center;justify-content:center;gap:9px;min-height:var(--ui-control-height);padding:10px 17px;border:1px solid transparent;border-radius:var(--ui-radius-sm);font-size:14px;font-weight:600;line-height:1.4;text-decoration:none;cursor:pointer;transition:background .15s,border-color .15s,box-shadow .15s}
@@ -287,16 +289,24 @@
 }
 @media(max-width:1100px){#root .page{padding:24px}#root .page-heading{gap:18px}#root .hacienda-filters{grid-template-columns:1fr 1fr}#root .home-actions{grid-template-columns:repeat(2,minmax(0,1fr))}#root .establishment-animals .animal-overview-cards{grid-template-columns:repeat(2,minmax(0,1fr))}#root .establishment-filter-bar{gap:16px}#root .topbar .profile-summary{display:none}}
 @media(max-width:760px){
- #root .page{padding:20px 16px 32px}#root .topbar{height:64px;min-height:64px;padding:0 16px;gap:10px}
+ #root .page-heading.ui-heading-with-add{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:var(--ui-space-2)}
+ #root .ui-heading-with-add > .ui-page-actions{grid-column:1 / -1}
+ #root .ui-add-button{display:inline-grid;place-items:center;min-width:44px;min-height:44px;padding:0;flex-shrink:0}
+ #root .ui-add-button .ui-add-label{display:none}
+ #root .form-section-title:has(> .ui-add-button){flex-direction:row;align-items:center;justify-content:space-between}
+ #root .page{padding:var(--ui-space-3) var(--ui-space-3) var(--ui-space-5)}#root .topbar{height:64px;min-height:64px;padding:0 16px;gap:10px}
  #root .topbar .menu-button{display:grid;place-items:center;min-width:44px;min-height:44px}
  #root .sidebar-collapse-toggle{display:none}#root .establishment-filter-bar{flex-direction:column;align-items:stretch}#root .establishment-filter-bar .establishment-scope{flex:auto}#root .topbar .topbar-actions{gap:8px}
- #root .page-heading{align-items:flex-start;flex-wrap:wrap;gap:16px;margin-bottom:20px}
- #root .ui-page-icon{width:44px;height:44px;flex-basis:44px;border-radius:10px}#root .ui-page-title-group{gap:12px}
- #root .ui-page-actions{max-width:100%;flex-wrap:wrap}#root .establishment-scope{align-items:stretch;flex-direction:column;gap:7px}
+ #root .page-heading{align-items:flex-start;flex-wrap:wrap;gap:var(--ui-space-3);margin-bottom:var(--ui-space-3)}
+ #root .ui-page-heading{flex-wrap:wrap}
+ #root .ui-page-icon{width:44px;height:44px;flex-basis:44px;border-radius:10px}#root .ui-page-title-group{gap:12px;max-width:100%}
+ #root .ui-page-title-group > div{min-width:0;overflow-wrap:anywhere}
+ #root .ui-page-actions{min-width:0;max-width:100%;flex-wrap:wrap}#root .establishment-scope{align-items:stretch;flex-direction:column;gap:7px}
  #root .establishment-scope select{min-width:0;width:100%;border-left:0;padding:7px 0}
- #root .toolbar{align-items:stretch;gap:12px}#root .toolbar .search{width:100%;min-width:0}
+ #root .toolbar{align-items:stretch;gap:var(--ui-space-2)}#root .toolbar .search{width:100%;min-width:0}
  #root :is(.workspace-tabs,.auto-table-tabs,.animal-view-toggle) button{padding:11px 14px;font-size:13px}
- #root .dialog-card{padding:20px;width:100%;max-height:90dvh}#root .form-grid{grid-template-columns:1fr;gap:16px}
+ #root .dialog-card{padding:var(--ui-space-4);width:100%;max-height:90dvh}#root .form-grid{grid-template-columns:1fr;gap:var(--ui-space-3)}
+ #root .registration .panel{padding:var(--ui-space-3)}
  #root .form-grid .span-2{grid-column:auto}#root :is(.dialog-actions,.ui-page-actions){flex-wrap:wrap}
  #root .home-farm-grid{grid-template-columns:repeat(2,minmax(0,1fr))}#root .sidebar-user .profile-trigger{min-width:0}
 }
@@ -305,6 +315,10 @@
 
 #root .compact-list-page { padding-top: 12px; }
 #root .compact-list-heading h1 { line-height: 44px; margin: 0; }
+@media (max-width: 760px) {
+  #root .compact-list-heading h1 { line-height: 1.25; }
+  #root .compact-list-heading .ui-page-title-group { min-height: 44px; }
+}
 #root .csv-page-import { margin-bottom: 0; }
 
 .compact-list-heading {

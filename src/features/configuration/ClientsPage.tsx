@@ -1,7 +1,7 @@
 import { AppSelect } from "@/components/ui/AppSelect"
-import { PageHeader } from "@/components/ui/Presentation"
+import { AddButton, PageHeader } from "@/components/ui/Presentation"
 import { useEffect, useRef, useState, type ReactNode } from "react"
-import { ArrowLeft, ChevronRight, Plus, Search, X } from "lucide-react"
+import { ArrowLeft, ChevronRight, Pencil, Search, X } from "lucide-react"
 import { useAuth } from "@/app/providers/AuthProvider"
 import { useFarmScope } from "@/app/providers/FarmScopeProvider"
 import { clientsService, type ClientRecord, type FarmInput } from "@/services/clients.service"
@@ -40,6 +40,7 @@ export function ClientsPage() {
   const [renspaDraft, setRenspaDraft] = useState(emptyRenspa)
   useEffect(()=>{if(canManage && params.get("nuevo")==="1"){setEditing(false);setSaveError("");setClientDraft({...emptyClient});const next=new URLSearchParams(params);next.delete("nuevo");setParams(next,{replace:true})}},[canManage,params,setParams])
   const selected = clients.find(client => client.id === selectedId)
+  const clientDetails = selected ? fields.filter(([key]) => key !== "legalName" && selected[key]?.trim()) : []
   const action = params.get("accion")
   const originFarm = selected?.farms.find(farm => farm.id === params.get("campo"))
   const originParams = new URLSearchParams({ tab: "datos" })
@@ -95,26 +96,34 @@ export function ClientsPage() {
   return <section className="page compact-list-page"><div className={selected ? "registration" : "registration clients-list"}>
     {loadError && <div className="data-error" role="alert"><strong>No pudimos cargar los clientes</strong><span>{loadError}</span><button className="secondary-button" onClick={() => void load()}>Reintentar</button></div>}
     {selected ? <>
-      <div className="compact-list-heading clients-compact-heading">
+      <div className="compact-list-heading clients-compact-heading client-detail-heading">
         <button type="button" className="text-button compact-back" aria-label="Volver a Clientes" onClick={() => setSelectedId(null)}><ArrowLeft size={20} aria-hidden="true"/></button>
         <PageHeader title={selected.legalName || "Cliente sin completar"} actions={<div className="heading-actions">
           <Link className="secondary-button" to={clientPath + "&accion=csv"}>Importar CSV</Link>
-          {canManage && <>
-            <Link className="secondary-button" to={clientPath + "&accion=caravanas&nueva=1"}>Ingresar caravanas</Link>
-            <button type="button" className="secondary-button" onClick={() => openEdit(selected)}>Editar ficha</button>
-          </>}
+          {canManage && <Link className="secondary-button" to={clientPath + "&accion=caravanas&nueva=1"}>Ingresar caravanas</Link>}
         </div>}/>
       </div>
-      <article className="panel"><dl className="client-details">{fields.map(([key, label]) => <div key={key}><dt>{label}</dt><dd>{selected[key] || "Sin completar"}</dd></div>)}</dl></article>
-      <div className="page-heading registration-section-heading"><div><span className="eyebrow">ESTABLECIMIENTOS DEL CLIENTE</span><h2>Establecimientos</h2></div>{canManage && <button className="primary-button" onClick={() => { setSaveError(""); setFarmDraft({ ...emptyFarm }) }}><Plus size={17}/>Agregar establecimiento</button>}</div>
+      <article className="panel client-details-card">
+        {clientDetails.length > 0
+          ? <dl className="client-details">{clientDetails.map(([key, label]) => <div key={key}><dt>{label}</dt><dd>{selected[key]}</dd></div>)}</dl>
+          : <div className="client-empty-note">Sin datos de contacto ni CUIT.</div>}
+        {canManage && <button type="button" className="text-button client-edit-button" aria-label="Editar ficha" title="Editar ficha" onClick={() => openEdit(selected)}><Pencil size={18} aria-hidden="true"/></button>}
+      </article>
+      <div className="registration-section-heading client-farms-heading">
+        <h2>Establecimientos</h2>
+        {canManage && <AddButton label="Agregar establecimiento" onClick={() => { setSaveError(""); setFarmDraft({ ...emptyFarm }) }}/>}
+      </div>
       {createdFarm?.clientId === selected.id && <div className="panel client-farm-confirmation">
         <span role="status">Se guardó <strong>{createdFarm.name}</strong>.</span>
         <Link className="secondary-button" to={`/establecimientos/${createdFarm.id}`}>Abrir establecimiento</Link>
       </div>}
       {!selected.farms.length && <article className="panel empty-farms"><h2>Sin establecimientos</h2><p>Agregá un establecimiento y luego sus RENSPA.</p></article>}
       {selected.farms.map(farm => <article className="panel client-farm-card" key={farm.id}>
-        <div className="form-section-title"><div><h2><Link to={`/establecimientos/${farm.id}`}>{farm.name || "Establecimiento sin completar"} →</Link></h2><span>{[farm.address, farm.locality, farm.province].filter(Boolean).join(" · ") || "Ubicación sin completar"}</span></div>{canManage && <button className="secondary-button" onClick={() => { setSaveError(""); setRenspaFarmId(farm.id); setRenspaDraft({ ...emptyRenspa }) }}><Plus size={16}/>Agregar RENSPA</button>}</div>
-        {farm.renspas.length ? <div className="table-wrap"><table className="data-table"><caption className="client-table-caption">RENSPA de {farm.name || "este establecimiento"}</caption><thead><tr><th>RENSPA</th><th>CUIG</th><th>CV</th></tr></thead><tbody>{farm.renspas.map(row => <tr key={row.id}><td>{row.number || "Sin completar"}</td><td>{row.cuig || "Sin completar"}</td><td>{row.cv || "Sin completar"}</td></tr>)}</tbody></table></div> : <p className="client-empty-note">Este establecimiento todavía no tiene RENSPA.</p>}
+        <div className="form-section-title">
+          <div><h2><Link to={`/establecimientos/${farm.id}`}>{farm.name || "Establecimiento sin completar"} <ChevronRight size={16} aria-hidden="true"/></Link></h2>{(farm.address || farm.locality || farm.province) && <span>{[farm.address, farm.locality, farm.province].filter(Boolean).join(" · ")}</span>}</div>
+          {canManage && <AddButton variant="secondary" label="Agregar RENSPA" onClick={() => { setSaveError(""); setRenspaFarmId(farm.id); setRenspaDraft({ ...emptyRenspa }) }}/>}
+        </div>
+        {farm.renspas.length ? <div className="table-wrap"><table className="data-table" aria-label={`RENSPA de ${farm.name || "este establecimiento"}`}><thead><tr><th>RENSPA</th><th>CUIG</th><th>CV</th></tr></thead><tbody>{farm.renspas.map(row => <tr key={row.id}><td>{row.number || "—"}</td><td>{row.cuig || "—"}</td><td>{row.cv || "—"}</td></tr>)}</tbody></table></div> : <p className="client-empty-note">Sin RENSPA</p>}
         {farm.livestockProfile.activities.length > 0 && <p className="client-farm-activities">
           {farm.livestockProfile.activities.map(activity =>
             livestockActivityLabels[activity] + (farm.livestockProfile.activities.length > 1 && activity === farm.livestockProfile.primary ? " (principal)" : "")
@@ -124,7 +133,7 @@ export function ClientsPage() {
     </> : <>
       <div className="compact-list-heading clients-compact-heading">
         <Link to="/inicio" className="text-button compact-back" aria-label="Volver a Inicio"><ArrowLeft size={20} aria-hidden="true"/></Link>
-        <PageHeader title="Mis clientes" actions={canManage && <button type="button" className="primary-button" aria-label="Nuevo cliente" title="Nuevo cliente" onClick={() => { setSaveError(""); setEditing(false); setClientDraft({ ...emptyClient }) }}><Plus size={20} aria-hidden="true"/></button>}/>
+        <PageHeader title="Mis clientes" addAction={canManage && <AddButton label="Nuevo cliente" onClick={() => { setSaveError(""); setEditing(false); setClientDraft({ ...emptyClient }) }}/>} />
       </div>
       <div className="toolbar compact-list-search">
         <label className="search"><Search size={16} aria-hidden="true"/><input type="search" aria-label="Buscar por cliente, contacto, establecimiento o RENSPA" placeholder="Buscar clientes" value={query} onChange={e => setQuery(e.target.value)}/></label>
