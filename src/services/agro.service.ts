@@ -1,17 +1,17 @@
 import { supabase } from "@/lib/supabase"
 import type { ServiceMode } from "@/types/domain"
 
-export interface FarmListItem { id: string; name: string; clientName: string; serviceMode: ServiceMode; locality: string; color: string; totalHectares: number; lotCount: number; herdCount: number; animalCount: number }
+export interface FarmListItem { id: string; name: string; clientName: string; serviceMode: ServiceMode; locality: string; color: string; totalHectares: number; pendingLotAreas: number; lotCount: number; herdCount: number; animalCount: number }
 export interface LivestockOverview {
   totalAnimals: number; totalHerds: number; totalFarms: number
   movements: Array<{ id: string; farmName: string; operation: string; occurredOn: string; animalCount: number; totalWeightKg: number | null; notes: string | null }>
   herds: Array<{ id: string; name: string; farmName: string; lotName: string; categoryName: string; trackedAnimals: number }>
 }
-export interface FarmDetail extends FarmListItem { lots: Array<{ id: string; name: string; hectares: number; currentUse: string }> }
+export interface FarmDetail extends FarmListItem { lots: Array<{ id: string; name: string; hectares: number | null; currentUse: string }> }
 function client() { if (!supabase) throw new Error("Supabase no está configurado."); return supabase }
 
 export const agroService = {
-  async createFarm(input: { clientName: string; contactName: string; farmName: string; serviceMode: ServiceMode; locality: string; color?: string; lots: Array<{ name: string; hectares: number; currentUse: string }> }) {
+  async createFarm(input: { clientName: string; contactName: string; farmName: string; serviceMode: ServiceMode; locality: string; color?: string; lots: Array<{ name: string; hectares: number | null; currentUse: string }> }) {
     const { data, error } = await client().rpc("create_farm_with_lots", { p_client_name: input.clientName, p_contact_name: input.contactName, p_farm_name: input.farmName, p_service_mode: input.serviceMode, p_locality: input.locality, p_color: input.color ?? "#2D6AA3", p_lots: input.lots.map(lot => ({ name: lot.name, hectares: lot.hectares, current_use: lot.currentUse })) })
     if (error) throw error
     return data as string
@@ -20,7 +20,7 @@ export const agroService = {
     const { data, error } = await client().from("farms").select("id,name,service_mode,locality,color,clients(*),lots(id,name,hectares,current_use),herds(id),animals!animals_farm_id_fkey(id)").eq("id", id).single()
     if (error) throw error
     const owner = Array.isArray(data.clients) ? data.clients[0] : data.clients
-    return { id: data.id, name: data.name, clientName: owner?.legal_name ?? "Sin cliente", serviceMode: data.service_mode as ServiceMode, locality: data.locality ?? "Buenos Aires", color: owner?.color ?? data.color, totalHectares: (data.lots ?? []).reduce((sum, lot) => sum + Number(lot.hectares), 0), lotCount: data.lots?.length ?? 0, herdCount: data.herds?.length ?? 0, animalCount: data.animals?.length ?? 0, lots: (data.lots ?? []).map(lot => ({ id: lot.id, name: lot.name, hectares: Number(lot.hectares), currentUse: lot.current_use ?? "Sin uso definido" })) }
+    return { id: data.id, name: data.name, clientName: owner?.legal_name ?? "Sin cliente", serviceMode: data.service_mode as ServiceMode, locality: data.locality ?? "Buenos Aires", color: owner?.color ?? data.color, totalHectares: (data.lots ?? []).reduce((sum, lot) => sum + Number(lot.hectares), 0), pendingLotAreas: (data.lots ?? []).filter(lot => lot.hectares === null).length, lotCount: data.lots?.length ?? 0, herdCount: data.herds?.length ?? 0, animalCount: data.animals?.length ?? 0, lots: (data.lots ?? []).map(lot => ({ id: lot.id, name: lot.name, hectares: lot.hectares === null ? null : Number(lot.hectares), currentUse: lot.current_use ?? "Sin uso definido" })) }
   },
   async createLivestockMovement(input: { farmId: string; operation: string; occurredOn: string; animalCount: number; totalWeightKg?: number; notes?: string }) {
     const session = await client().auth.getUser()
@@ -35,7 +35,7 @@ export const agroService = {
     if (error) throw error
     return (data ?? []).map(row => {
       const owner = Array.isArray(row.clients) ? row.clients[0] : row.clients
-      return { id: row.id, name: row.name, clientName: owner?.legal_name ?? "Sin cliente", serviceMode: row.service_mode as ServiceMode, locality: row.locality ?? "Buenos Aires", color: owner?.color ?? row.color, totalHectares: (row.lots ?? []).reduce((sum, lot) => sum + Number(lot.hectares || 0), 0), lotCount: row.lots?.length ?? 0, herdCount: row.herds?.length ?? 0, animalCount: row.animals?.length ?? 0 }
+      return { id: row.id, name: row.name, clientName: owner?.legal_name ?? "Sin cliente", serviceMode: row.service_mode as ServiceMode, locality: row.locality ?? "Buenos Aires", color: owner?.color ?? row.color, totalHectares: (row.lots ?? []).reduce((sum, lot) => sum + Number(lot.hectares || 0), 0), pendingLotAreas: (row.lots ?? []).filter(lot => lot.hectares === null).length, lotCount: row.lots?.length ?? 0, herdCount: row.herds?.length ?? 0, animalCount: row.animals?.length ?? 0 }
     })
   },
   async getLivestockOverview(farmId?: string | null): Promise<LivestockOverview> {

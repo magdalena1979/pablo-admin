@@ -1,3 +1,4 @@
+import { DialogBackdrop } from "@/components/ui/DialogBackdrop"
 import { AppSelect } from "@/components/ui/AppSelect"
 import { AddButton, PageHeader } from "@/components/ui/Presentation"
 import { useEffect, useRef, useState, type ReactNode } from "react"
@@ -181,7 +182,7 @@ export function ClientsPage() {
 }
 
 function RegistrationDialog({ title, onClose, children }: { title: string; onClose(): void; children: ReactNode }) {
-  return <div className="dialog-backdrop"><section className="dialog-card" role="dialog" aria-modal="true" aria-label={title} onKeyDown={event => { if (event.key === "Escape") onClose() }}><div className="dialog-header"><div><span className="eyebrow">CLIENTES Y ESTABLECIMIENTOS</span><h2>{title}</h2></div><button type="button" className="icon-button" aria-label="Cerrar formulario" onClick={onClose}><X/></button></div>{children}</section></div>
+  return <DialogBackdrop onDismiss={onClose}><section className="dialog-card" role="dialog" aria-modal="true" aria-label={title} onKeyDown={event => { if (event.key === "Escape") onClose() }}><div className="dialog-header"><div><span className="eyebrow">CLIENTES Y ESTABLECIMIENTOS</span><h2>{title}</h2></div><button type="button" className="icon-button" aria-label="Cerrar formulario" onClick={onClose}><X/></button></div>{children}</section></DialogBackdrop>
 }
 function RegistrationActions({ onClose, label, saving, error }: { onClose(): void; label: string; saving: boolean; error: string }) {
   return <>{error && <div className="form-error" role="alert">{error}</div>}<div className="dialog-actions"><button type="button" className="secondary-button" disabled={saving} onClick={onClose}>Cancelar</button><button className="primary-button" disabled={saving}>{saving ? "Guardando…" : label}</button></div></>

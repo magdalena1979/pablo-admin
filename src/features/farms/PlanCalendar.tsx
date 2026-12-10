@@ -23,7 +23,7 @@ export function sortHealthPlanGroups(names: Iterable<string>) {
   ]
 }
 
-function groupColor(name: string) {
+export function groupColor(name: string) {
   const index = workbookGroupOrder.indexOf(name)
   return index >= 0 ? index : 7
 }

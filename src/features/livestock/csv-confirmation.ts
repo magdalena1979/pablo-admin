@@ -10,6 +10,15 @@ export const csvSessionTypes = {
 } as const
 
 export type CsvSessionType = keyof typeof csvSessionTypes
+export interface CsvActivity { code: string; name: string }
+
+export function csvOnlyMales(review: CsvFileReview) {
+  return review.rows.length > 0 && review.rows.every(row => (row.registration?.sex || row.sex) === "macho")
+}
+
+export function csvHealthFarms(review: CsvFileReview) {
+  return [...new Set(review.rows.flatMap(row => row.registration?.farmId ? [row.registration.farmId] : []))]
+}
 
 export function isCsvSessionType(value: string): value is CsvSessionType {
   return Object.hasOwn(csvSessionTypes, value)
@@ -23,11 +32,11 @@ export function suggestedCsvSessionType(filename: string): CsvSessionType {
   return tacto ? "tacto" : "otro"
 }
 
-export function gallagherSessionTitle(title: string, currentType: string) {
+export function gallagherSessionTitle(title: string, currentType: string, activityNames?: string[]) {
   const type = currentType?.toLowerCase()
-  if (!isCsvSessionType(type)) return title
+  if (!activityNames?.length && !isCsvSessionType(type)) return title
   const original = title.replace(/^(?:otro|tacto(?: y sanidad)?|sanidad|raspaje de toros)\s*·\s*/i, "")
-  return `${csvSessionTypes[type]} · ${original}`
+  return `${activityNames?.length ? activityNames.join(" + ") : csvSessionTypes[type as CsvSessionType]} · ${original}`
 }
 
 export interface CsvHealthLink {
@@ -71,6 +80,15 @@ export function csvConfirmationBlocker(review: CsvFileReview): string {
   if (!/^[a-f0-9]{64}$/.test(review.hash)) return "Falta el hash del archivo. Volvé a seleccionarlo."
   if (review.rows.some(row => row.result === "coincidencia" && (!row.registration?.clientId || !row.registration?.farmId || !row.registration?.renspaId))) return "No se pudo validar la pertenencia. Volvé a revisar el CSV."
   if (review.rows.some(row => !/^\d{4}-\d{2}-\d{2}$/.test(row.date) || !validDate(row.date) || (row.time && !/^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/.test(row.time)))) return "Hay fechas u horas inválidas. Se espera fecha AAAA-MM-DD y hora HH:MM[:SS]."
+  if (csvOnlyMales(review) && review.activities?.some(activity => activity.code === "tacto"))
+    return "Tacto no corresponde a un archivo de machos."
+  if (review.activities?.some(activity => activity.code === "sanidad")) {
+    const farms = csvHealthFarms(review)
+    if (!farms.length || farms.some(farm => !review.healthLinks?.[farm]?.length))
+      return "Para guardar Sanidad, vinculá un trabajo del plan por cada establecimiento."
+  }
+  if (review.activities?.some(activity => !activity.name.trim()))
+    return "Escribí el nombre de la nueva actividad."
   return ""
 }
 function validDate(value: string) {

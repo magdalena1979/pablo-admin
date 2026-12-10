@@ -1,23 +1,25 @@
 import { useEffect, useRef, useState } from "react"
-import { AppSelect } from "@/components/ui/AppSelect"
 import { supabase } from "@/lib/supabase"
 import { withRequestTimeout } from "@/lib/request-timeout"
+import type { CsvHealthLink } from "@/features/livestock/csv-confirmation"
 import { loadTactoResults } from "./cria-tacto.service"
 import { listHealthPlanItems, type AssignedHealthPlanItem } from "./health-plan.service"
+import { HealthPlanLinkPicker } from "./HealthPlanLinkPicker"
 
 type Evidence = Awaited<ReturnType<typeof loadTactoResults>>
-type WorkType = "tacto" | "sangrado"
-type Link = { action_type: string; health_plan_item_id: string; metadata: { plan_item_name?: string } | null }
+type Link = { health_plan_item_id: string; metadata: { plan_item_name?: string } | null }
 
 export function GallagherPlanReview({ farmId, sessionId, title, onClose, onLinked }: {
   farmId: string; sessionId: string; title: string; onClose(): void; onLinked(): void
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
+  const savingNow = useRef(false)
   const [review, setReview] = useState<{ evidence: Evidence; items: AssignedHealthPlanItem[]; links: Link[] } | null>(null)
-  const [choices, setChoices] = useState<Partial<Record<WorkType, string>>>({})
-  const [saving, setSaving] = useState<WorkType | null>(null)
+  const [choices, setChoices] = useState<CsvHealthLink[]>([])
+  const [saving, setSaving] = useState(false)
   const [error, setError] = useState("")
   const [loadError, setLoadError] = useState("")
+  const [attempt, retry] = useState(0)
 
   useEffect(() => {
     const element = dialog.current
@@ -31,12 +33,13 @@ export function GallagherPlanReview({ farmId, sessionId, title, onClose, onLinke
 
   useEffect(() => {
     const controller = new AbortController()
+    setLoadError("")
     async function load(signal: AbortSignal) {
       if (!supabase) throw new Error("Supabase no está configurado.")
       const [evidence, items, result] = await Promise.all([
         loadTactoResults(farmId, sessionId, "", signal),
         listHealthPlanItems([farmId], signal),
-        supabase.from("livestock_work_session_actions").select("action_type,health_plan_item_id,metadata")
+        supabase.from("livestock_work_session_actions").select("health_plan_item_id,metadata")
           .eq("session_id", sessionId).not("health_plan_item_id", "is", null).abortSignal(signal).returns<Link[]>(),
       ])
       if (result.error) throw new Error(result.error.message)
@@ -46,53 +49,30 @@ export function GallagherPlanReview({ farmId, sessionId, title, onClose, onLinke
       if (!controller.signal.aborted) setLoadError(cause instanceof Error ? cause.message : "No pudimos revisar esta jornada.")
     })
     return () => controller.abort()
-  }, [farmId, sessionId])
+  }, [farmId, sessionId, attempt])
 
-  async function save(type: WorkType) {
-    const item = review?.items.find(row => row.id === choices[type] && row.action_type === type)
-    if (!item || saving || !supabase) return
-    setSaving(type)
+  async function save() {
+    if (!review || !choices.length || savingNow.current || !supabase) return
+    savingNow.current = true
+    setSaving(true)
     setError("")
     try {
-      const { error: rpcError } = await supabase.rpc("link_existing_gallagher_work_to_plan", {
-        p_farm_id: farmId, p_session_id: sessionId, p_item_id: item.id,
+      const { error: rpcError } = await supabase.rpc("link_gallagher_session_plan_items", {
+        p_farm_id: farmId, p_session_id: sessionId, p_links: choices,
       })
-      if (rpcError) throw new Error(rpcError.code === "PGRST202" ? "Falta aplicar la migración 070 para vincular jornadas ya cargadas." : rpcError.message)
-      setReview(current => current && { ...current, links: [...current.links, {
-        action_type: type, health_plan_item_id: item.id, metadata: { plan_item_name: item.name },
-      }] })
+      if (rpcError) throw new Error(rpcError.code === "PGRST202" ? "Falta aplicar la migración 074 para vincular varios trabajos." : rpcError.message)
+      setReview(current => current && { ...current, links: [...current.links, ...choices.map(choice => ({
+        health_plan_item_id: choice.itemId,
+        metadata: { plan_item_name: current.items.find(item => item.id === choice.itemId)?.name },
+      }))] })
+      setChoices([])
       onLinked()
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "No pudimos guardar el vínculo.")
+      setError(cause instanceof Error ? cause.message : "No pudimos guardar los vínculos.")
     } finally {
-      setSaving(null)
+      savingNow.current = false
+      setSaving(false)
     }
-  }
-
-  function renderWork(type: WorkType, label: string, summary: string) {
-    if (!review) return null
-    const link = review.links.find(row => row.action_type === type)
-    const items = review.items.filter(row => row.action_type === type)
-    return <section className="panel">
-      <h3>{label}</h3>
-      <p>{summary}</p>
-      <p>{type === "tacto" ? "Resultados guardados en el CSV de la jornada." : "Muestras registradas en Sanidad."} {!link && "Sin vínculo al plan."}</p>
-      {link ? <p role="status">Vinculado a <strong>{link.metadata?.plan_item_name ?? items.find(item => item.id === link.health_plan_item_id)?.name ?? "un trabajo del plan"}</strong>.</p>
-        : items.length ? <form onSubmit={event => { event.preventDefault(); void save(type) }}>
-          <label className="form-field">Vínculo al plan (opcional)
-            <AppSelect value={choices[type] ?? ""} disabled={Boolean(saving)}
-              onChange={event => setChoices({ ...choices, [type]: event.target.value })}>
-              <option value="">Dejar sin vínculo</option>
-              {items.map(item => <option key={item.id} value={item.id}>
-                {[item.animal_group, item.name].filter(Boolean).join(" · ")}
-              </option>)}
-            </AppSelect>
-          </label>
-          <button className="secondary-button" type="submit" disabled={!choices[type] || Boolean(saving)}>
-            {saving === type ? "Vinculando…" : "Vincular al plan"}
-          </button>
-        </form> : null}
-    </section>
   }
 
   const evidence = review?.evidence
@@ -100,22 +80,29 @@ export function GallagherPlanReview({ farmId, sessionId, title, onClose, onLinke
   const sangradoCount = evidence?.sangrado.length ?? 0
 
   return <dialog ref={dialog} className="dialog-card compact-dialog" aria-labelledby="gallagher-plan-review-title"
-    onCancel={event => { event.preventDefault(); if (!saving) onClose() }}
-    onClick={event => {
-      if (event.target === event.currentTarget && !saving) onClose()
-    }}>
+    onCancel={event => { event.preventDefault(); if (!savingNow.current) onClose() }}>
     <h2 id="gallagher-plan-review-title">Revisar jornada</h2>
     <p>{title}</p>
-    <p>Esta jornada ya está registrada. Podés cerrar la revisión sin vincularla al plan.</p>
-    {loadError ? <p className="data-error" role="alert">{loadError}</p> : !evidence ? <p role="status">Leyendo el CSV original…</p> :
-      <div className="gallagher-plan-review-actions">
-        {!!tactoCount && renderWork("tacto", "Tacto", `${evidence.prenada.length} preñadas · ${evidence.vacia.length} vacías`)}
-        {!!sangradoCount && renderWork("sangrado", "Sangrado para brucelosis", `${sangradoCount} animales marcados con muestra tomada`)}
-        {!tactoCount && !sangradoCount && <p>El CSV no trae resultados de tacto ni marcas afirmativas de sangrado.</p>}
-      </div>}
-    {error && <p className="data-error" role="alert">{error}</p>}
-    <div className="dialog-actions">
-      <button className="secondary-button" type="button" disabled={Boolean(saving)} onClick={onClose}>Cerrar</button>
-    </div>
+    {!!tactoCount && <p>Tacto · {evidence?.prenada.length} preñadas · {evidence?.vacia.length} vacías</p>}
+    {!!sangradoCount && <p>Sangrado para brucelosis · {sangradoCount} animales con muestra</p>}
+    {loadError ? <p role="alert">{loadError} <button type="button" className="text-button" onClick={() => retry(value => value + 1)}>Reintentar</button></p>
+      : !review ? <p role="status">Cargando los trabajos del plan…</p> : <>
+        {review.links.length > 0 && <p role="status"><strong>Ya vinculados</strong> · {review.links.map(link =>
+          link.metadata?.plan_item_name ?? review.items.find(item => item.id === link.health_plan_item_id)?.name ?? "Trabajo del plan").join(", ")}</p>}
+        <form onSubmit={event => { event.preventDefault(); void save() }}>
+          <fieldset className="registration-inputs" disabled={saving}>
+            <legend>Elegí los trabajos que se hicieron</legend>
+            {review.items.length ? <HealthPlanLinkPicker items={review.items} selected={choices}
+              linked={review.links.map(link => link.health_plan_item_id)} onChange={setChoices}/>
+              : <p>Este establecimiento no tiene trabajos activos del plan.</p>}
+          </fieldset>
+          {error && <p className="form-error" role="alert">{error}</p>}
+          <div className="dialog-actions">
+            <button type="button" className="secondary-button" disabled={saving} onClick={onClose}>Cerrar</button>
+            <button type="submit" className="primary-button" disabled={saving || !choices.length}>{saving ? "Guardando…" : "Vincular trabajos"}</button>
+          </div>
+        </form>
+      </>}
+    {!review && <div className="dialog-actions"><button type="button" className="secondary-button" onClick={onClose}>Cerrar</button></div>}
   </dialog>
 }

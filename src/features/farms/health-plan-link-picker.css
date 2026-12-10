@@ -1,0 +1,24 @@
+.health-plan-link-choices {
+  display: grid;
+  max-height: min(320px, 44dvh);
+  overflow: auto;
+  border-block: 1px solid var(--ui-border);
+  margin-block: var(--ui-space-2);
+}
+
+.health-plan-link-choice + .health-plan-link-choice { border-top: 1px solid var(--ui-border); }
+.health-plan-link-choice > label {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-2);
+  min-height: 44px;
+  padding: var(--ui-space-1) var(--ui-space-2);
+  cursor: pointer;
+}
+.health-plan-link-choice input { accent-color: var(--ui-primary); flex-shrink: 0; }
+.health-plan-link-choice small { display: block; color: var(--ui-text-secondary); }
+.health-plan-link-choice .health-plan-link-scope {
+  padding-inline-start: var(--ui-space-5);
+  background: var(--ui-surface-muted);
+  font-size: 13px;
+}

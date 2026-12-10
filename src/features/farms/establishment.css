@@ -37,59 +37,114 @@
 .establishment-works-list { display: none; }
 
 .establishment-details {
-  display: grid;
-  gap: 16px;
-  width: min(100%, 1060px);
+  width: min(100%, 780px);
+  overflow: hidden;
 }
 
-.establishment-identity {
-  padding: 20px;
+#root .establishment-details > section {
+  min-width: 0;
+  padding: 14px clamp(14px, 3vw, 22px);
 }
 
-.establishment-identity h2,
-.establishment-registry-header h2 {
+.establishment-details > section + section {
+  border-top: 1px solid var(--ui-border);
+}
+
+.establishment-details-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+
+#root .establishment-details-header h2 {
   margin: 0;
-  color: var(--ui-text);
-  font-size: 18px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: 16px;
   line-height: 1.35;
 }
 
-.establishment-identity dl {
+#root .establishment-identity h2 { font-size: 22px; }
+
+.establishment-details dl {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px 20px;
-  margin: 14px 0 0;
+  gap: 8px 16px;
+  margin: 0;
 }
 
-.establishment-identity dt {
+.establishment-identity dl { margin-top: 8px; }
+
+.establishment-details dt {
   color: var(--ui-text-secondary);
-  font-size: 13px;
+  font-size: 12px;
 }
 
-.establishment-identity dd {
-  margin: 4px 0 0;
+.establishment-details dd {
+  margin: 2px 0 0;
   overflow-wrap: anywhere;
   font-size: 14px;
   font-weight: 600;
 }
 
-.establishment-data-panel {
-  overflow: hidden;
+.establishment-registry-list {
+  list-style: none;
+  padding: 0;
+  margin: 6px 0 0;
 }
 
-.establishment-registry-header {
+.establishment-registry-list > li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: center;
+  gap: 6px 16px;
+  padding: 8px 0;
+}
+
+.establishment-registry-list > li + li { border-top: 1px solid var(--ui-border); }
+.establishment-registry-list strong { overflow-wrap: anywhere; }
+
+.establishment-plan-details {
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid var(--ui-border);
+}
+
+.establishment-land-actions {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 14px 20px;
+  gap: 8px;
+  margin-top: 8px;
 }
 
-@media (max-width: 480px) {
-  .establishment-identity dl {
-    grid-template-columns: 1fr;
+.establishment-lot-editor {
+  margin-block: 10px;
+  padding: 12px;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-sm);
+}
+
+.establishment-lot-editor fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+@media (max-width: 760px) {
+  #root .establishment-details .establishment-details-action {
+    flex: 0 0 44px;
+    width: 44px;
+    min-height: 44px;
+    padding: 0;
   }
+
+  .establishment-details-action > span { display: none; }
+}
+
+@media (max-width: 420px) {
+  .establishment-registry-list > li { grid-template-columns: 1fr; }
 }
 
 @media (max-width: 760px) {
@@ -177,14 +232,6 @@
   .animal-mobile-row small { color: var(--ui-text-secondary); font-size: 11px; }
   .animal-mobile-info small { overflow-wrap: anywhere; }
   .animal-mobile-empty { padding: 12px; }
-}
-
-.establishment-identity-header {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  align-items: center;
-  gap: 10px;
 }
 
 .animal-pagination {

@@ -1,13 +1,14 @@
+import type { HealthPlanAnimal } from "@/features/farms/health-plan-animal-groups"
 import { supabase } from "@/lib/supabase"
 import { clientsService } from "@/services/clients.service"
 import { parseCsvFile } from "@/features/livestock/import-engine/parser"
 import { csvReadings, matchReadings, type CsvReading, type KnownAnimal, type RegisteredTag, type MatchedReading } from "@/features/livestock/drive-matching"
 import { findConfirmedCsvs, type CsvConfirmationResult } from "./gallagher-csv-confirm.service"
 
-import { csvDestinationBlocker, type CsvDestination, type CsvSessionType, type CsvHealthLink } from "@/features/livestock/csv-confirmation"
+import { csvDestinationBlocker, type CsvDestination, type CsvSessionType, type CsvHealthLink, type CsvActivity } from "@/features/livestock/csv-confirmation"
 
 export interface CsvFileInfo { id: string; name: string; size: number }
-export interface CsvFileReview { destination?: CsvDestination; sessionType?: CsvSessionType; healthLinks?: Record<string, CsvHealthLink>; file: CsvFileInfo; hash: string; headers: string[]; rawRows: Record<string,string>[]; rows: MatchedReading[]; error: string; empty: boolean; confirmation?:CsvConfirmationResult }
+export interface CsvFileReview { destination?: CsvDestination; sessionType?: CsvSessionType; activities?: CsvActivity[]; confirmedGroups?: Record<string, string>; knownGroups?: Record<string, HealthPlanAnimal>; healthLinks?: Record<string, CsvHealthLink[]>; file: CsvFileInfo; hash: string; headers: string[]; rawRows: Record<string,string>[]; rows: MatchedReading[]; error: string; empty: boolean; confirmation?:CsvConfirmationResult }
 const one = <T,>(value: T | T[] | null): T | null => Array.isArray(value) ? value[0] ?? null : value
 const chunks = <T,>(values: T[], size: number): T[][] => Array.from({ length: Math.ceil(values.length / size) }, (_, index) => values.slice(index * size, (index + 1) * size))
 
@@ -48,14 +49,22 @@ export async function reviewGallagherCsv(files: File[], signal: AbortSignal, pro
     }
   }
   const animals = new Map<string, KnownAnimal>()
+  const knownGroups: Record<string, HealthPlanAnimal> = {}
   const visualTags = [...new Set(pending.flatMap(file => file.readings.map(row => row.tag)).filter(Boolean))]
   for (const [field, values] of [["electronic_id", eids], ["tag_number", visualTags]] as const) {
     for (const ids of chunks(values, 200)) {
       let offset = 0, more = true
       while (more) {
-        const { data, error } = await supabase.from("animals").select("id,electronic_id,farm_id,tag_number,sex,active,status").in(field, ids).order("id").range(offset, offset + 999).abortSignal(signal)
+        const { data, error } = await supabase.from("animals").select("id,electronic_id,farm_id,tag_number,sex,active,status,health_plan_group,livestock_categories(name),herds(name)").in(field, ids).order("id").range(offset, offset + 999).abortSignal(signal)
         if (error) throw error
-        for (const row of data ?? []) animals.set(row.id, { electronicId: row.electronic_id ?? "", farmId: row.farm_id, tag: row.tag_number, sex: row.sex, active: row.active, status: row.status })
+        for (const row of data ?? []) {
+          animals.set(row.id, { electronicId: row.electronic_id ?? "", farmId: row.farm_id, tag: row.tag_number, sex: row.sex, active: row.active, status: row.status })
+          knownGroups[`${row.farm_id}:${row.electronic_id}`] = {
+            category: one(row.livestock_categories)?.name ?? null,
+            herd: one(row.herds)?.name ?? null,
+            confirmedGroup: row.health_plan_group,
+          }
+        }
         more = (data?.length ?? 0) === 1000; offset += 1000
       }
     }
@@ -69,6 +78,6 @@ export async function reviewGallagherCsv(files: File[], signal: AbortSignal, pro
     const destinationError = csvDestinationBlocker(rows, destination)
     return { destination, file: file.file, hash: file.hash, headers: file.headers, rawRows: file.rawRows,
       error: file.error || destinationError, empty: file.empty,
-      confirmation: destinationError ? undefined : confirmed[file.hash], rows }
+      confirmation: destinationError ? undefined : confirmed[file.hash], rows, knownGroups }
   })
 }

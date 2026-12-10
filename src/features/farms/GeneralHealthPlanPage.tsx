@@ -13,11 +13,6 @@ import { PlanCalendar, planMonths, sortHealthPlanGroups, workbookGroupOrder } fr
 
 const newDraft: HealthPlanDraft = { id: null, name: "", animalGroup: "", type: "vacunacion", months: [] }
 
-function clickOutside(element: HTMLElement, x: number, y: number) {
-  const bounds = element.getBoundingClientRect()
-  return x < bounds.left || x > bounds.right || y < bounds.top || y > bounds.bottom
-}
-
 export function GeneralHealthPlanPage() {
   const { profile } = useAuth()
   if (profile?.role !== "super_admin") return <p role="alert">No tenés permiso para administrar el plan sanitario.</p>
@@ -119,14 +114,7 @@ function GeneralHealthPlanEditor() {
     </div>
     {notice && <p role="status">{notice}</p>}
     {draft && <dialog ref={editorDialog} className="dialog-card health-plan-editor-dialog" aria-labelledby="health-plan-editor-title"
-      onCancel={event => { event.preventDefault(); closeEditor() }}
-      onClick={event => {
-        const { target, currentTarget, clientX, clientY } = event
-        const clickedBackdrop = target === currentTarget ||
-          (target instanceof HTMLDialogElement && target.classList.contains("app-select-popup") &&
-            clickOutside(target, clientX, clientY))
-        if (clickedBackdrop && clickOutside(currentTarget, clientX, clientY)) closeEditor()
-      }}>
+      onCancel={event => { event.preventDefault(); closeEditor() }}>
     <form className="general-health-plan-form" onSubmit={event => {
       event.preventDefault()
       if (draft.name.trim() && (!customGroup || draft.animalGroup.trim())) {

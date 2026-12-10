@@ -38,7 +38,7 @@ export function AnimalHistoryPanel({animal,onClose,onAnimalChange}:{animal:Anima
     return()=>{active=false}
   },[animal.id,attempt])
   const latest=latestRecorded(entries)
-  return <div className="animal-history-backdrop" onClick={onClose}><aside ref={panel} tabIndex={-1} className="animal-history-panel" role="dialog" aria-modal="true" aria-labelledby="animal-history-title" onClick={event=>event.stopPropagation()}>
+  return <DialogBackdrop className="animal-history-backdrop" onDismiss={onClose}><aside ref={panel} tabIndex={-1} className="animal-history-panel" role="dialog" aria-modal="true" aria-labelledby="animal-history-title">
     <header className="animal-history-heading"><div><span className="eyebrow">FICHA DEL ANIMAL</span><h2 id="animal-history-title">{animal.tagNumber ? `Caravana ${animal.tagNumber}` : "Sin caravana visual"}</h2><p>EID {animal.electronicIdRaw??animal.electronicId??"Sin completar"}</p></div><button className="icon-button" aria-label="Cerrar ficha del animal" onClick={onClose}><X/></button></header>
     <div className="animal-history-owner"><strong>{animal.clientName||"Cliente sin vínculo"} · {animal.farmName||"Establecimiento sin vínculo"}</strong><span><strong>Sexo: {animal.sex === "macho" ? "Macho" : animal.sex === "hembra" ? "Hembra" : animal.sex || "Sin completar"}</strong></span><span>RENSPA {animal.renspas.map(row=>row.number).join(", ")||"sin vínculo"}</span></div>
     <nav className="workspace-tabs" aria-label="Secciones de la ficha">{[["resumen","Resumen"],["historial","Historial"],["tactos","Tactos y sangrados"],["datos","Datos registrados"], ...(profile?.role === "super_admin" ? [["identificacion","Identificación"]] : [])].map(([key,label])=><button key={key} className={tab===key?"active":""} aria-current={tab===key?"page":undefined} onClick={()=>setTab(key)}>{label}</button>)}</nav>
@@ -52,7 +52,7 @@ export function AnimalHistoryPanel({animal,onClose,onAnimalChange}:{animal:Anima
       {tab==="datos"&&<><h3>Datos registrados en los archivos</h3><p>Valores originales, sin interpretar abreviaturas ni convertirlos en diagnósticos.</p><Traits rows={latest}/></>}
       </>}
     </div>
-  </aside></div>
+  </aside></DialogBackdrop>
 }
 
 function AnimalIdentification({animal,onAnimalChange,onLinked}:{
@@ -153,3 +153,4 @@ function ReproductiveHistory({ entries }: { entries: HistoryEntry[] }) {
     </div>
   </section>
 }
+import { DialogBackdrop } from "@/components/ui/DialogBackdrop"

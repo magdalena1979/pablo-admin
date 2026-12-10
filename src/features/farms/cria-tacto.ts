@@ -1,6 +1,7 @@
 import type { HistoryEntry } from "../livestock/animal-history"
 
 export type TactoResult = "prenada" | "vacia" | "pendiente"
+export type PregnancyGroup = "cabeza" | "cuerpo" | "cola" | "sin_detalle"
 
 function normalize(value: string) {
   return value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().toLowerCase()
@@ -34,12 +35,17 @@ export function summarizeTacto(readings: {
     byAnimal.set(reading.animalId, animal)
   }
   const results = { prenada: [], vacia: [], pendiente: [], sangrado: [] } as Record<TactoResult | "sangrado", {
-    id: string; tag: string; eid: string | null; recorded: string
+    id: string; tag: string; eid: string | null; recorded: string; pregnancyGroup?: PregnancyGroup
   }[]>
   for (const [id, animal] of byAnimal) {
     const result = animal.results.size === 1 ? [...animal.results][0] : "pendiente"
     const row = { id, tag: animal.tag, eid: animal.eid, recorded: [...animal.values].join(" · ") }
-    results[result].push(row)
+    if (result === "prenada") {
+      const groups = new Set([...animal.values].map(normalize).filter(
+        (value): value is Exclude<PregnancyGroup, "sin_detalle"> => value === "cabeza" || value === "cuerpo" || value === "cola",
+      ))
+      results.prenada.push({ ...row, pregnancyGroup: groups.size === 1 ? [...groups][0] : "sin_detalle" })
+    } else results[result].push(row)
     if (animal.bleeding.size === 1 && animal.bleeding.has("yes")) {
       results.sangrado.push({ ...row, recorded: "SANGRADO.BRUCEIOSIS = Yes" })
     }

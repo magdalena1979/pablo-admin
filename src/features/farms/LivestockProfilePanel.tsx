@@ -1,4 +1,5 @@
 import { useState } from "react"
+import { Pencil } from "lucide-react"
 import { clientsService } from "@/services/clients.service"
 import { LivestockProfileFields } from "./LivestockProfileFields"
 import { livestockActivityLabels, type LivestockProfile } from "./livestock-profile"
@@ -13,7 +14,9 @@ export function LivestockProfilePanel({ farmId, profile, canEdit, onSaved }: {
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState(false)
 
-  return <section className="panel livestock-profile-panel" aria-label="Actividad ganadera">
+  const editLabel = profile.activities.length ? "Editar actividad" : "Configurar actividad"
+
+  return <section className="livestock-profile-panel" aria-label="Actividad ganadera">
     {draft ? <form onSubmit={async event => {
       event.preventDefault()
       setSaving(true)
@@ -36,19 +39,19 @@ export function LivestockProfilePanel({ farmId, profile, canEdit, onSaved }: {
           <button className="primary-button">{saving ? "Guardando…" : "Guardar actividad"}</button>
         </div>
       </fieldset>
-    </form> : <div className="livestock-profile-summary">
-      <div>
+    </form> : <>
+      <div className="establishment-details-header">
         <h2>Actividad ganadera</h2>
-        {profile.activities.length ? <ul className="livestock-profile-tags">{profile.activities.map(activity =>
-          <li key={activity}>{livestockActivityLabels[activity]}
-            {profile.activities.length > 1 && activity === profile.primary && <small>Principal</small>}
-          </li>
-        )}</ul> : <p>Sin configurar</p>}
+        {canEdit && <button type="button" className="secondary-button establishment-details-action" aria-label={editLabel}
+          title={editLabel} onClick={() => { setDraft(profile); setError(false) }}>
+          <Pencil size={17} aria-hidden="true"/><span>{editLabel}</span>
+        </button>}
       </div>
-      {canEdit && <button type="button" className="secondary-button" onClick={() => {
-        setDraft(profile)
-        setError(false)
-      }}>{profile.activities.length ? "Editar actividad" : "Configurar actividad"}</button>}
-    </div>}
+      {profile.activities.length ? <ul className="livestock-profile-tags">{profile.activities.map(activity =>
+        <li key={activity}>{livestockActivityLabels[activity]}
+          {profile.activities.length > 1 && activity === profile.primary && <small>Principal</small>}
+        </li>
+      )}</ul> : <p>Sin configurar</p>}
+    </>}
   </section>
 }

@@ -1,3 +1,4 @@
+import type { HealthPlanAnimal } from "./health-plan-animal-groups"
 import { supabase } from "@/lib/supabase"
 
 export const healthActionTypes = {
@@ -17,6 +18,7 @@ export interface HealthPlanItem {
 
 export interface AssignedHealthPlanItem extends HealthPlanItem {
   farm_id: string
+  planned_months: number[]
 }
 
 export interface ScheduledHealthPlanItem extends HealthPlanItem {
@@ -40,6 +42,7 @@ export interface HealthPlanDraft {
 
 export interface HealthPlanUse {
   id: string
+  itemId: string
   date: string
   filename: string
   name: string
@@ -69,22 +72,12 @@ function check(error: { code: string; message: string } | null) {
 export async function listHealthPlanItems(farmIds: string[], signal: AbortSignal): Promise<AssignedHealthPlanItem[]> {
   if (!farmIds.length) return []
   const { data, error } = await db().from("health_plan_item_farms")
-    .select("farm_id,farm_health_plan_items!inner(id,animal_group,name,action_type)")
+    .select("farm_id,farm_health_plan_items!inner(id,animal_group,name,action_type,planned_months)")
     .in("farm_id", farmIds).eq("active", true).is("farm_health_plan_items.archived_at", null)
-    .abortSignal(signal).returns<Array<{ farm_id: string; farm_health_plan_items: HealthPlanItem }>>()
+    .abortSignal(signal).returns<Array<{ farm_id: string; farm_health_plan_items: HealthPlanItem & { planned_months: number[] } }>>()
   check(error)
   return (data ?? []).map(row => ({ farm_id: row.farm_id, ...row.farm_health_plan_items }))
     .sort((a, b) => a.animal_group.localeCompare(b.animal_group, "es") || a.name.localeCompare(b.name, "es"))
-}
-
-export async function listFarmHealthPlanCalendar(farmId: string, signal: AbortSignal): Promise<ScheduledHealthPlanItem[]> {
-  const { data, error } = await db().from("health_plan_item_farms")
-    .select("farm_health_plan_items!inner(id,animal_group,name,action_type,planned_months,reference_product,reference_dose,reference_schedule)")
-    .eq("farm_id", farmId).eq("active", true).is("farm_health_plan_items.archived_at", null)
-    .abortSignal(signal).returns<Array<{ farm_health_plan_items: ScheduledHealthPlanItem }>>()
-  if (error?.code === "42703" || error?.code === "PGRST204") throw new Error("Revisá que estén aplicadas las migraciones 067 y 069 del plan sanitario.")
-  check(error)
-  return (data ?? []).map(row => row.farm_health_plan_items).sort((a, b) => a.name.localeCompare(b.name, "es"))
 }
 
 export async function listGeneralHealthPlan(signal: AbortSignal): Promise<GeneralHealthPlanItem[]> {
@@ -106,51 +99,68 @@ export async function saveHealthPlanItem(draft: HealthPlanDraft) {
   check(error)
 }
 
-export async function listRecentHealthPlanUses(farmId: string, signal: AbortSignal): Promise<HealthPlanUse[]> {
-  const { data, error } = await db().from("livestock_work_sessions")
-    .select("session_date,livestock_imports!livestock_work_sessions_created_from_import_id_fkey!inner(filename),livestock_work_session_actions!inner(id,metadata,farm_health_plan_items!inner(name,animal_group))")
-    .eq("farm_id", farmId).eq("status", "confirmada").order("session_date", { ascending: false })
-    .order("id").limit(20).abortSignal(signal)
-  check(error)
-  const sessions = (data ?? []) as unknown as Array<{
-    session_date: string
-    livestock_imports: { filename: string }
-    livestock_work_session_actions: Array<{
-      id: string; metadata: { plan_item_name?: string; plan_animal_group?: string }; farm_health_plan_items: { name: string; animal_group: string }
-    }>
-  }>
-  return sessions.flatMap(session => session.livestock_work_session_actions.map(action => ({
-    id: action.id, date: session.session_date, filename: session.livestock_imports.filename,
-    name: action.metadata.plan_item_name ?? action.farm_health_plan_items.name,
-    group: action.metadata.plan_animal_group ?? action.farm_health_plan_items.animal_group,
-  })))
+export async function listFarmHealthPlanAnimals(farmId: string, renspaId: string, signal: AbortSignal): Promise<HealthPlanAnimal[]> {
+  type Row = {
+    health_plan_group: string | null
+    livestock_categories: { name: string } | null
+    herds: { name: string } | null
+  }
+  const registry = renspaId ? ",registry_match:ear_tags!inner(ear_tag_ranges!inner(ear_tag_receipts!inner()))" : ""
+  const animals: HealthPlanAnimal[] = []
+  const pageSize = 1000
+  for (let offset = 0; ; offset += pageSize) {
+    let query = db().from("animals").select("health_plan_group,livestock_categories(name),herds(name)" + registry)
+      .eq("farm_id", farmId).eq("active", true).is("reverted_at", null)
+    if (renspaId) query = query.eq("registry_match.ear_tag_ranges.ear_tag_receipts.renspa_id", renspaId)
+    const { data, error } = await query.order("id").range(offset, offset + pageSize - 1)
+      .abortSignal(signal).overrideTypes<Row[], { merge: false }>()
+    check(error)
+    const rows = data ?? []
+    animals.push(...rows.map(row => ({
+      category: row.livestock_categories?.name ?? null,
+      herd: row.herds?.name ?? null,
+      confirmedGroup: row.health_plan_group,
+    })))
+    if (rows.length < pageSize) return animals
+  }
 }
 
-export async function listFarmHealthPlanCompletions(farmId: string, year: number, signal: AbortSignal): Promise<HealthPlanCompletion[]> {
+export async function listFarmHealthPlanUses(farmId: string, renspaId: string, year: number, signal: AbortSignal): Promise<HealthPlanUse[]> {
   type Session = {
     session_date: string
     livestock_work_session_actions: Array<{
       id: string
       health_plan_item_id: string
+      metadata: { plan_item_name?: string; plan_animal_group?: string } | null
       source_import: { filename: string }
+      farm_health_plan_items: { name: string; animal_group: string } | null
     }>
   }
-  const results: HealthPlanCompletion[] = []
+  const registry = renspaId
+    ? ",registry_match:ear_tag_session_links!inner(ear_tags!inner(ear_tag_ranges!inner(ear_tag_receipts!inner())))"
+    : ""
+  const results: HealthPlanUse[] = []
   const pageSize = 200
   for (let offset = 0; ; offset += pageSize) {
-    const { data, error } = await db().from("livestock_work_sessions").select(
-      "session_date,livestock_work_session_actions!inner(id,health_plan_item_id,source_import:livestock_imports!livestock_work_session_actions_created_from_import_id_fkey!inner(filename))",
+    let query = db().from("livestock_work_sessions").select(
+      "session_date,livestock_work_session_actions!inner(id,health_plan_item_id,metadata,farm_health_plan_items(name,animal_group),source_import:livestock_imports!livestock_work_session_actions_created_from_import_id_fkey!inner(filename))" + registry,
     ).eq("farm_id", farmId).eq("status", "confirmada")
       .gte("session_date", `${year}-01-01T00:00:00Z`).lt("session_date", `${year + 1}-01-01T00:00:00Z`)
       .not("livestock_work_session_actions.health_plan_item_id", "is", null)
       .not("livestock_work_session_actions.source_import.status", "in", '("anulada","revertida","revertido")')
-      .order("session_date", { ascending: false }).order("id")
+    if (renspaId) query = query.eq("registry_match.ear_tags.ear_tag_ranges.ear_tag_receipts.renspa_id", renspaId)
+    const { data, error } = await query.order("session_date", { ascending: false }).order("id")
       .range(offset, offset + pageSize - 1).abortSignal(signal).returns<Session[]>()
     check(error)
     const sessions = data ?? []
     for (const session of sessions) {
       results.push(...session.livestock_work_session_actions.map(action => ({
-        id: action.id, itemId: action.health_plan_item_id, date: session.session_date, filename: action.source_import.filename,
+        id: action.id,
+        itemId: action.health_plan_item_id,
+        date: session.session_date,
+        filename: action.source_import.filename,
+        name: action.metadata?.plan_item_name ?? action.farm_health_plan_items?.name ?? "Trabajo del plan",
+        group: action.metadata?.plan_animal_group ?? action.farm_health_plan_items?.animal_group ?? "",
       })))
     }
     if (sessions.length < pageSize) return results

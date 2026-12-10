@@ -90,7 +90,7 @@ test("raspaje is suggested and a corrected classification replaces the displayed
   assert.equal(csvConfirmationPayload({ ...review(), sessionType: "raspaje_toros" }).p_session_type, "raspaje_toros")
 })
 
-test("sanidad and mixed files allow no plan links or a link for just one farm", () => {
+test("sanidad and mixed files allow multiple plan links scoped to one farm", () => {
   const file = review()
   file.rows.push({
     ...file.rows[0], row: 3, eid: "032010006501858", tag: "1858",
@@ -101,11 +101,34 @@ test("sanidad and mixed files allow no plan links or a link for just one farm", 
     file.sessionType = type
     file.healthLinks = undefined
     assert.equal(csvConfirmationBlocker(file), "")
-    file.healthLinks = { "farm-a": { itemId: "plan-a", allAnimals: false } }
+    file.healthLinks = { "farm-a": [{ itemId: "plan-a", allAnimals: false }, { itemId: "plan-b", allAnimals: true }] }
     assert.equal(csvConfirmationBlocker(file), "")
     const payload = csvConfirmationPayload(file)
     assert.equal(payload.p_session_type, type)
     assert.equal(payload.p_rows.length, 2)
     assert.equal(payload.p_rows[0].rawCsv.TONO, "Yes")
   }
+})
+
+test("a male-only CSV blocks Tacto, while a mixed or unknown CSV allows it", () => {
+  const file = review()
+  file.activities = [{ code: "tacto", name: "Tacto" }]
+  assert.match(csvConfirmationBlocker(file), /machos/)
+  file.rows[0].registration.sex = "hembra"
+  assert.equal(csvConfirmationBlocker(file), "")
+  file.rows[0].registration.sex = ""
+  assert.equal(csvConfirmationBlocker(file), "")
+})
+
+test("Sanidad requires a plan link for each destination farm", () => {
+  const file = review()
+  const first = file.rows[0]
+  file.rows.push({ ...first, row: 3, registration: { ...first.registration, farmId: "farm-b" } })
+  file.activities = [{ code: "sanidad", name: "Sanidad" }, { code: "sangrado", name: "Sangrado" }]
+  assert.match(csvConfirmationBlocker(file), /plan por cada establecimiento/)
+  file.healthLinks = { "farm-a": [{ itemId: "plan-a", allAnimals: false }] }
+  assert.match(csvConfirmationBlocker(file), /plan por cada establecimiento/)
+  file.healthLinks["farm-b"] = [{ itemId: "plan-b", allAnimals: false }]
+  assert.equal(csvConfirmationBlocker(file), "")
+  assert.equal(gallagherSessionTitle("Sanidad · CSV", "sanidad", ["Sanidad", "Sangrado"]), "Sanidad + Sangrado · CSV")
 })

@@ -1,5 +1,6 @@
 import { Navigate, Route, Routes } from "react-router-dom"
 import { AppShell } from "@/components/layout/AppShell"
+import { useDialogDismiss } from "@/components/ui/dialog-dismiss"
 import { ActionHomePage } from "@/features/dashboard/ActionHomePage"
 import { ClientsPage } from "@/features/configuration/ClientsPage"
 import { EarTagsPage } from "@/features/ear-tags/EarTagsPage"
@@ -21,6 +22,7 @@ import "@/features/dashboard/history.css"
 import "@/features/configuration/configuration.css"
 
 export function App() {
+  useDialogDismiss()
   return (
     <Routes>
       <Route path="login" element={<LoginPage />} />

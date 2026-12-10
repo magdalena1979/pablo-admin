@@ -1,13 +1,14 @@
 import { useEffect, useId, useRef, useState } from "react"
-import { NavLink, Link, Outlet, useLocation } from "react-router-dom"
+import { NavLink, Link, Outlet, useLocation, useNavigate } from "react-router-dom"
 import {
-  PanelLeftClose, PanelLeftOpen, House, Bell, UsersRound, Tag, Beef, HeartPulse, List,
+  PanelLeftClose, PanelLeftOpen, House, Bell, UsersRound, Tag, Beef, HeartPulse,
   ClipboardList, Settings, ArrowLeft, ChevronDown, Plus, ShieldCheck, X,
 } from "lucide-react"
 import { useAuth } from "@/app/providers/AuthProvider"
 import { useFarmScope } from "@/app/providers/FarmScopeProvider"
 import { AutomaticTableTabs } from "@/components/layout/AutomaticTableTabs"
 import { EstablishmentSwitcher } from "./EstablishmentSwitcher"
+import { establishmentTab } from "@/features/farms/establishment-home"
 import "./sidebar.css"
 
 const generalLinks = [
@@ -18,16 +19,25 @@ const generalLinks = [
 ]
 
 const farmTabs = [
+  { tab: "inicio", label: "Inicio", shortLabel: "Inicio", icon: House },
   { tab: "hacienda", label: "Hacienda", shortLabel: "Hacienda", icon: Beef },
-  { tab: "animales", label: "Animales", shortLabel: "Animales", icon: List },
   { tab: "sanidad", label: "Sanidad", shortLabel: "Sanidad", icon: HeartPulse },
   { tab: "trabajos", label: "Trabajos realizados", shortLabel: "Trabajos", icon: ClipboardList },
   { tab: "caravanas", label: "Caravanas", shortLabel: "Caravanas", icon: Tag },
   { tab: "datos", label: "Datos del establecimiento", shortLabel: "Datos", icon: Settings },
 ]
 
+export interface MobileCsvImport {
+  path: string
+  files: File[]
+}
+
 export function AppShell() {
   const location = useLocation()
+  const navigate = useNavigate()
+  const csvPicker = useRef<HTMLInputElement>(null)
+  const mobileFarmLinks = useRef<HTMLDivElement>(null)
+  const [mobileCsvImport, setMobileCsvImport] = useState<MobileCsvImport | null>(null)
   const receptionSaved = (location.state as { earTagReceptionSaved?: unknown } | null)?.earTagReceptionSaved
   const [collapsed, setCollapsed] = useState(false)
   const { profile } = useAuth()
@@ -35,7 +45,16 @@ export function AppShell() {
   const farmId = /^\/establecimientos\/([^/]+)/.exec(location.pathname)?.[1] || ""
   const activeFarm = farms.find(farm => farm.id === farmId)
   const params = new URLSearchParams(location.search)
-  const currentTab = (params.get("tab") || "hacienda") === "hacienda" && params.get("vista") === "animales" ? "animales" : params.get("tab") || "hacienda"
+  const currentTab = establishmentTab(params)
+  useEffect(() => {
+    const links = mobileFarmLinks.current
+    const active = links?.querySelector<HTMLElement>('[aria-current="page"]')
+    if (!links || !active) return
+    const container = links.getBoundingClientRect()
+    const item = active.getBoundingClientRect()
+    if (item.right > container.right) links.scrollLeft += item.right - container.right
+    if (item.left < container.left) links.scrollLeft += item.left - container.left
+  }, [farmId, currentTab])
   const clientId = /^\/clientes\/?$/.test(location.pathname) ? params.get("cliente") : null
   const currentClientAction = clientId ? params.get("accion") : null
   const clientAction = (action: string) => `/clientes?${new URLSearchParams({ cliente: clientId ?? "", accion: action })}`
@@ -45,6 +64,7 @@ export function AppShell() {
   const farmPath = (tab: string) => {
     const next = new URLSearchParams(params)
     next.delete("vista")
+    next.delete("nueva")
     next.set("tab", tab)
     return `/establecimientos/${farmId}?${next}`
   }
@@ -52,10 +72,8 @@ export function AppShell() {
     ...tab,
     path: farmPath(tab.tab),
   }))
-  const mobileReceptionPath = farmId
-    ? `/establecimientos/${farmId}?${new URLSearchParams({ ...Object.fromEntries(params), tab: "caravanas", nueva: "1" })}`
-    : clientId ? clientAction("caravanas") + "&nueva=1" : "/caravanas?nueva=1"
-  const mobileReceptionState = { receptionReturnTo: location.pathname + location.search + location.hash }
+  const accountLinks = canReceive ? [...links, { path: "/caravanas", label: "Caravanas", icon: Tag }] : links
+  const mobileCsvPath = farmId ? farmPath("importar") : clientId ? clientAction("csv") : "/hacienda"
 
   return <div className={`app-frame${collapsed ? " nav-is-collapsed" : ""}${farmId ? " is-client-scope" : ""}`}
     style={{ "--farm-color": activeFarm?.color ?? "#2D6AA3" } as React.CSSProperties}>
@@ -93,31 +111,29 @@ export function AppShell() {
     <main className="main">
       <header className="topbar">
         <EstablishmentSwitcher/>
-        <AccountMenu key={location.key} mobile/>
+        <AccountMenu key={location.key} mobile links={accountLinks}/>
       </header>
-      {farmId && <nav className="mobile-farm-nav" aria-label="Secciones del establecimiento">
-        {farmLinks.filter(({ tab }) => ["hacienda", "animales", "sanidad", "datos"].includes(tab)).map(({ tab, path, label, shortLabel }) => (
-          <Link key={tab} to={path} aria-label={label} aria-current={currentTab === tab ? "page" : undefined}>{shortLabel}</Link>
-        ))}
-      </nav>}
       {typeof receptionSaved === "string" && <ReceptionNotice key={location.key} message={receptionSaved}/>}
-      <AutomaticTableTabs/><Outlet/>
+      <AutomaticTableTabs/><Outlet context={{ mobileCsvImport, clearMobileCsvImport: () => setMobileCsvImport(null) }}/>
     </main>
-    <nav className="mobile-bottom-nav" aria-label="Navegación principal">
-      {links.filter(link => !farmId || link.path !== "/trabajos").map(({ path, label, icon: Icon }) => <NavLink key={path} to={path} className="mobile-nav-item">
-        <Icon size={20} aria-hidden="true"/><span>{label}</span>
-      </NavLink>)}
-      {farmId && <Link to={farmPath("trabajos")} className="mobile-nav-item" aria-current={currentTab === "trabajos" ? "page" : undefined}>
-        <ClipboardList size={20} aria-hidden="true"/><span>Trabajos</span>
-      </Link>}
-      {(canReceive || farmId) && <Link to={canReceive ? mobileReceptionPath : farmPath("caravanas")} state={canReceive && !clientId ? mobileReceptionState : undefined}
-        className="mobile-nav-item" aria-current={(farmId ? currentTab === "caravanas" : currentClientAction === "caravanas" || location.pathname === "/caravanas") ? "page" : undefined}>
-        <Tag size={20} aria-hidden="true"/><span>Caravanas</span>
-      </Link>}
-      <Link to={farmId ? farmPath("importar") : clientId ? clientAction("csv") : "/hacienda"} className="mobile-nav-item mobile-csv-link" aria-label="Importar CSV"
+    <nav className="mobile-bottom-nav" aria-label={farmId ? "Secciones del establecimiento" : "Importación de CSV"}>
+      {farmId && <div ref={mobileFarmLinks} className="mobile-bottom-farm-links">
+        {farmLinks.map(({ tab, path, label, shortLabel, icon: Icon }) => <Link key={tab} to={path} className="mobile-nav-item"
+          aria-label={label} aria-current={currentTab === tab ? "page" : undefined}>
+          <Icon size={20} aria-hidden="true"/><span>{shortLabel}</span>
+        </Link>)}
+      </div>}
+      <input ref={csvPicker} type="file" multiple hidden onChange={event => {
+        const files = Array.from(event.currentTarget.files ?? [])
+        event.currentTarget.value = ""
+        if (!files.length) return
+        setMobileCsvImport({ path: mobileCsvPath, files })
+        if (mobileCsvPath !== location.pathname + location.search) navigate(mobileCsvPath)
+      }}/>
+      <button type="button" onClick={() => csvPicker.current?.click()} className="mobile-nav-item mobile-csv-link" aria-label="Importar CSV"
         aria-current={(farmId ? currentTab === "importar" : currentClientAction === "csv" || location.pathname === "/hacienda") ? "page" : undefined}>
         <Plus size={18} aria-hidden="true"/><span>CSV</span>
-      </Link>
+      </button>
     </nav>
   </div>
 }
@@ -135,7 +151,7 @@ function ReceptionNotice({ message }: { message: string }) {
   </div>
 }
 
-function AccountMenu({ mobile = false }: { mobile?: boolean }) {
+function AccountMenu({ mobile = false, links = [] }: { mobile?: boolean; links?: typeof generalLinks }) {
   const { profile, configured, signOut } = useAuth()
   const menuId = useId()
   const menu = useRef<HTMLDivElement>(null)
@@ -162,7 +178,7 @@ function AccountMenu({ mobile = false }: { mobile?: boolean }) {
     }
   }}>
     <button ref={trigger} className={mobile ? "mobile-account-trigger" : "profile-trigger"} type="button"
-      aria-label={`Cuenta de ${displayName}`} title={displayName} aria-expanded={isOpen} aria-controls={menuId}
+      aria-label={mobile ? "Menú general y cuenta" : `Cuenta de ${displayName}`} title={displayName} aria-expanded={isOpen} aria-controls={menuId}
       onClick={() => setIsOpen(value => !value)}>
       <span className="avatar" aria-hidden="true">{initials}</span>
       {!mobile && <>
@@ -172,6 +188,11 @@ function AccountMenu({ mobile = false }: { mobile?: boolean }) {
     </button>
     <div id={menuId} className="profile-menu" hidden={!isOpen}>
       <div><strong>{displayName}</strong><span><ShieldCheck size={13} aria-hidden="true"/>{roleLabel}</span></div>
+      {links.length > 0 && <nav className="mobile-account-links" aria-label="Administración general">
+        {links.map(({ path, label, icon: Icon }) => <NavLink key={path} to={path} onClick={() => setIsOpen(false)}>
+          <Icon size={18} aria-hidden="true"/>{path === "/inicio" ? "Inicio general" : label}
+        </NavLink>)}
+      </nav>}
       {profile && <button type="button" onClick={() => void signOut()}>Cerrar sesión</button>}
     </div>
   </div>

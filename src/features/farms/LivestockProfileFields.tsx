@@ -9,7 +9,7 @@ const icons = { cria: Beef, recria: TrendingUp, terminacion: Sprout }
 const descriptions = {
   cria: "Produce terneros hasta el destete, la venta o el traslado.",
   recria: "Hace crecer la hacienda después del destete.",
-  terminacion: "Engorda a pasto para la salida a faena.",
+  terminacion: "Sigue el peso de la hacienda hasta su salida.",
 }
 
 export function LivestockProfileFields({ value, onChange }: {

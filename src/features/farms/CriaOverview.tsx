@@ -1,31 +1,33 @@
 import { useEffect, useState } from "react"
 import { Link } from "react-router-dom"
-import { AppSelect } from "@/components/ui/AppSelect"
 import { withRequestTimeout } from "@/lib/request-timeout"
 import { findTactos, loadTactoResults } from "./cria-tacto.service"
 import { formatLivestockDate } from "./livestock-date"
 import { saleShortlist, type SaleCandidate } from "./sale-shortlist.service"
-import { latestTactoWithResults, type TactoResult } from "./cria-tacto"
+import { latestTactoWithResults, type PregnancyGroup, type TactoResult } from "./cria-tacto"
 import "./cria-overview.css"
 
 const resultLabels = {
   vacia: "Vacías",
   pendiente: "Sin diagnóstico interpretable",
   prenada: "Preñadas",
-  sangrado: "Sangrado para brucelosis",
 } as const
+const pregnancyLabels: Record<PregnancyGroup, string> = {
+  cabeza: "Cabeza",
+  cuerpo: "Cuerpo",
+  cola: "Cola",
+  sin_detalle: "Sin detalle",
+}
 const pageSize = 20
-type Result = TactoResult | "sangrado"
+type TactoSession = Awaited<ReturnType<typeof findTactos>>[number]
 type TactoResults = Awaited<ReturnType<typeof loadTactoResults>>
 
 export function CriaOverview({ farmId, renspaId, worksUrl }: { farmId: string; renspaId: string; worksUrl: string }) {
-  const [sessions, setSessions] = useState<Awaited<ReturnType<typeof findTactos>> | null>(null)
-  const [sessionId, setSessionId] = useState("")
-  const [results, setResults] = useState<{ request: string; sessionId: string; data: TactoResults } | null>(null)
-  const [sessionError, setSessionError] = useState("")
+  const [results, setResults] = useState<{ session: TactoSession; data: TactoResults } | null>()
   const [resultError, setResultError] = useState("")
   const [attempt, setAttempt] = useState(0)
-  const [selected, setSelected] = useState<Result>("vacia")
+  const [selected, setSelected] = useState<TactoResult>()
+  const [pregnancyGroup, setPregnancyGroup] = useState<PregnancyGroup>()
   const [checked, setChecked] = useState<Set<string>>(new Set())
   const [page, setPage] = useState(1)
   const [salePage, setSalePage] = useState(1)
@@ -39,36 +41,17 @@ export function CriaOverview({ farmId, renspaId, worksUrl }: { farmId: string; r
 
   useEffect(() => {
     const controller = new AbortController()
-    setSessionError("")
-    void withRequestTimeout(controller.signal, 15_000, signal => findTactos(farmId, renspaId, signal))
-      .then(rows => { if (!controller.signal.aborted) setSessions(rows) })
-      .catch(() => { if (!controller.signal.aborted) setSessionError("No pudimos cargar las jornadas de tacto.") })
-    return () => controller.abort()
-  }, [farmId, renspaId, attempt])
-
-  const currentResults = results?.request === sessionId ? results : null
-  const current = sessions?.find(row => row.id === (sessionId || currentResults?.sessionId))
-  const currentId = current?.id
-
-  useEffect(() => {
-    if (!sessions?.length) return
-    const controller = new AbortController()
     setResultError("")
-    async function load(signal: AbortSignal) {
-      const loadResults = (id: string) => loadTactoResults(farmId, id, renspaId, signal)
-      const explicit = sessions?.find(row => row.id === sessionId)
-      const next = explicit
-        ? { session: explicit, data: await loadResults(explicit.id) }
-        : await latestTactoWithResults(sessions ?? [], row => loadResults(row.id))
-      if (!signal.aborted && next) {
-        setResults({ request: sessionId, sessionId: next.session.id, data: next.data })
-      }
-    }
-    void withRequestTimeout(controller.signal, 15_000, load).catch(() => {
-      if (!controller.signal.aborted) setResultError("No pudimos cargar los resultados del tacto.")
+    void withRequestTimeout(controller.signal, 15_000, async signal => {
+      const sessions = await findTactos(farmId, renspaId, signal)
+      return latestTactoWithResults(sessions, session => loadTactoResults(farmId, session.id, renspaId, signal))
+    }).then(value => {
+      if (!controller.signal.aborted) setResults(value)
+    }).catch(() => {
+      if (!controller.signal.aborted) setResultError("No pudimos cargar los resultados de tacto.")
     })
     return () => controller.abort()
-  }, [farmId, renspaId, sessions, sessionId, attempt])
+  }, [farmId, renspaId, attempt])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -81,26 +64,35 @@ export function CriaOverview({ farmId, renspaId, worksUrl }: { farmId: string; r
     return () => controller.abort()
   }, [farmId, saleAttempt])
 
-  const data = currentResults?.sessionId === currentId ? currentResults?.data : null
-  const total = data ? data.vacia.length + data.prenada.length + data.pendiente.length : 0
+  const currentId = results?.session.id
+  const data = results?.data
   const missing = data?.pendiente.filter(row => !row.recorded).length ?? 0
-  const noGestation = total > 0 && total === missing
-  const animals = data?.[selected] ?? []
+  const hasDiagnosis = Boolean(data && (data.vacia.length || data.prenada.length))
+  const herd = Array.isArray(results?.session.herds) ? results.session.herds[0]?.name : results?.session.herds?.name
+  const pregnancyCounts = { cabeza: 0, cuerpo: 0, cola: 0, sin_detalle: 0 }
+  for (const row of data?.prenada ?? []) {
+    if (row.pregnancyGroup) pregnancyCounts[row.pregnancyGroup]++
+  }
+  const showPregnancyGroups = pregnancyCounts.cabeza + pregnancyCounts.cuerpo + pregnancyCounts.cola > 0
+  const resultLabel = pregnancyGroup ? `Preñadas · ${pregnancyLabels[pregnancyGroup]}` : selected ? resultLabels[selected] : ""
+  const resultRows = selected ? data?.[selected] ?? [] : []
+  const animals = pregnancyGroup ? resultRows.filter(row => row.pregnancyGroup === pregnancyGroup) : resultRows
   const inSaleList = new Set(candidates?.map(row => row.animalId))
   const pages = Math.max(1, Math.ceil(animals.length / pageSize))
   const salePages = Math.max(1, Math.ceil((candidates?.length ?? 0) / pageSize))
   const currentSalePage = Math.min(salePage, salePages)
   const selectForSale = (selected === "vacia" || selected === "prenada") && candidates !== null && !saleError
 
-  function changeResult(result: Result) {
+  function changeResult(result: TactoResult | undefined, group?: PregnancyGroup) {
     setSelected(result)
+    setPregnancyGroup(group)
     setChecked(new Set())
     setPage(1)
     setNotice("")
   }
 
   async function addCandidates() {
-    if (saving || !currentId || !selectForSale || noGestation || !checked.size) return
+    if (saving || !currentId || !selectForSale || !checked.size) return
     const ids = animals.filter(row => checked.has(row.id) && !inSaleList.has(row.id)).map(row => row.id)
     if (!ids.length) return
     setSaving(true)
@@ -144,7 +136,6 @@ export function CriaOverview({ farmId, renspaId, worksUrl }: { farmId: string; r
           <button type="button" className="secondary-button" disabled={saving} onClick={() => setShowSaleList(value => !value)}>
             {showSaleList ? "Volver al tacto" : `Lista de venta${candidates ? ` (${candidates.length})` : ""}`}
           </button>
-          <Link className="secondary-button" to={worksUrl}>Ver jornadas</Link>
         </div>
       </header>
 
@@ -171,42 +162,34 @@ export function CriaOverview({ farmId, renspaId, worksUrl }: { farmId: string; r
         </div>}
         <Pagination page={currentSalePage} pages={salePages} onChange={setSalePage}/>
       </> : <>
-        {sessionError || resultError ? <div className="data-error" role="alert">{sessionError || resultError}
+        {resultError ? <div className="data-error" role="alert">{resultError}
           <button type="button" className="secondary-button" onClick={() => setAttempt(value => value + 1)}>Reintentar</button>
-        </div> : !sessions ? <p role="status">Cargando jornadas de tacto…</p>
-          : !sessions.length ? <p>Todavía no hay jornadas clasificadas como tacto.</p>
-          : !current ? <p role="status">Buscando el último tacto con resultados…</p> : <>
-            <label className="form-field cria-tacto-picker">Jornada de tacto
-              <AppSelect value={current.id} disabled={saving} onChange={event => {
-                setSessionId(event.target.value)
-                setResultError("")
-                changeResult("vacia")
-              }}>
-                {sessions.map(session => {
-                  const herd = Array.isArray(session.herds) ? session.herds[0]?.name : session.herds?.name
-                  const title = session.title.replace(/^(?:otro|tacto)\s*·\s*/i, "")
-                  return <option key={session.id} value={session.id}>{[formatLivestockDate(session.session_date), herd, title].filter(Boolean).join(" · ")}</option>
-                })}
-              </AppSelect>
-            </label>
-            {!data ? <p role="status">Cargando resultados…</p> : !total ? <p>Esta jornada no tiene lecturas vinculadas para esta selección.</p> : <>
-              {noGestation ? <div className="cria-missing-results">
-                <h4>Esta jornada no tiene resultados de tacto</h4>
-                <p>Hay {total} animales vinculados al archivo, todos sin dato de gestación.</p>
-                <p>Para consultar preñadas o vacías, elegí otra jornada en el selector de arriba. Si este archivo corresponde a otro trabajo, corregí su tipo desde Trabajos realizados.</p>
-                <Link className="secondary-button" to={worksUrl}>Ir a Trabajos realizados</Link>
-              </div> : <div className="cria-results" aria-label="Resultados del tacto">
+        </div> : results === undefined ? <p role="status">Buscando el último tacto con resultados…</p>
+          : !results || !data || !hasDiagnosis ? <div className="cria-missing-results">
+            <p>Todavía no hay un tacto con diagnósticos interpretables.</p>
+            <Link className="secondary-button" to={worksUrl}>Ver trabajos realizados</Link>
+          </div> : <>
+              <p className="cria-tacto-date">Último tacto con resultados · {formatLivestockDate(results.session.session_date)}
+                {herd && ` · ${herd}`}
+              </p>
+              <div className="cria-results" aria-label="Resultados del tacto">
                 {(["vacia", "prenada", "pendiente"] as const).filter(result => result !== "pendiente" || data.pendiente.length > 0).map(result =>
                   <button key={result} type="button" className="cria-result" disabled={saving}
-                    aria-pressed={selected === result} onClick={() => changeResult(result)}>
+                    aria-pressed={selected === result && !pregnancyGroup}
+                    onClick={() => changeResult(selected === result && !pregnancyGroup ? undefined : result)}>
                     <strong>{data[result].length}</strong><span>{resultLabels[result]}</span>
                   </button>)}
+              </div>
+              {showPregnancyGroups && <div className="cria-pregnancy-groups" role="group" aria-label="Desglose de preñadas">
+                {(Object.keys(pregnancyLabels) as PregnancyGroup[]).filter(group => group !== "sin_detalle" || pregnancyCounts.sin_detalle > 0).map(group =>
+                  <button key={group} type="button" className="secondary-button" disabled={saving}
+                    aria-pressed={pregnancyGroup === group} onClick={() => changeResult(pregnancyGroup === group ? undefined : "prenada", pregnancyGroup === group ? undefined : group)}>
+                    {pregnancyLabels[group]} <strong>{pregnancyCounts[group]}</strong>
+                  </button>)}
               </div>}
-              {data.sangrado.length > 0 && <p><button type="button" className="secondary-button" disabled={saving} aria-pressed={selected === "sangrado"}
-                onClick={() => changeResult("sangrado")}>Sangrado para brucelosis · {data.sangrado.length}</button></p>}
-              {(!noGestation || selected === "sangrado") && <>
+              {selected && <>
               <div className="cria-selection-heading">
-                <h4>{resultLabels[selected]}</h4>
+                <h4>{resultLabel}</h4>
                 {selectForSale && checked.size > 0 && <button type="button" className="primary-button" disabled={saving}
                   onClick={() => void addCandidates()}>{saving ? "Guardando…" : `Agregar a lista de venta (${checked.size})`}</button>}
               </div>
@@ -214,7 +197,7 @@ export function CriaOverview({ farmId, renspaId, worksUrl }: { farmId: string; r
                 {missing > 0 && <p><strong>{missing} sin dato.</strong> Consultá la planilla de la jornada si necesitás recuperar esos resultados.</p>}
                 {data.pendiente.length > missing && <p><strong>{data.pendiente.length - missing} con valores ambiguos o contradictorios.</strong> Compará el registro original de cada caravana con la planilla de la jornada.</p>}
               </div>}
-              <div className="table-wrap"><table className="data-table" aria-label={resultLabels[selected]}>
+              <div className="table-wrap"><table className="data-table" aria-label={resultLabel}>
                 <thead><tr>{selectForSale && <th scope="col">Selección</th>}<th scope="col">Caravana</th><th scope="col">EID</th><th scope="col">Registro original</th></tr></thead>
                 <tbody>
                   {animals.slice((page - 1) * pageSize, page * pageSize).map(row => <tr key={row.id}>
@@ -236,7 +219,6 @@ export function CriaOverview({ farmId, renspaId, worksUrl }: { farmId: string; r
               </table></div>
               <Pagination page={page} pages={pages} onChange={setPage}/>
               </>}
-            </>}
           </>}
       </>}
     </section>

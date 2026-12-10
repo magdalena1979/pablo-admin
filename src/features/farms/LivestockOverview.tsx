@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react"
 import { CriaOverview } from "./CriaOverview"
+import { FarmActivityHistory } from "./FarmActivityHistory"
 import { AppSelect } from "@/components/ui/AppSelect"
 import { withRequestTimeout } from "@/lib/request-timeout"
 import { supabase } from "@/lib/supabase"
@@ -100,5 +101,6 @@ export function LivestockOverview({ farmId, renspaId, profile, rows, animalsErro
         </tbody>
       </table>
     </div></div>)}
+    {activity && <FarmActivityHistory key={`${farmId}:${activity}`} farmId={farmId} activity={activity}/>}
   </section>
 }

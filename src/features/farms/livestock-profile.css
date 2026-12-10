@@ -23,7 +23,7 @@
 }
 
 .livestock-profile-fields p,
-.livestock-profile-summary p {
+.livestock-profile-panel p {
   color: var(--ui-text-secondary);
   font-size: 14px;
   margin: 6px 0 0;
@@ -94,12 +94,10 @@
   font-weight: 600;
 }
 
-.livestock-profile-panel,
 .livestock-recent-works {
   padding: 20px;
 }
 
-.livestock-profile-summary,
 .livestock-profile-actions {
   display: flex;
   align-items: center;

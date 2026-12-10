@@ -1,3 +1,4 @@
+import { establishmentTab } from "@/features/farms/establishment-home"
 import { useEffect, useRef } from "react"
 import { Check, ChevronDown, Landmark } from "lucide-react"
 import { Link, useLocation } from "react-router-dom"
@@ -11,7 +12,7 @@ export function EstablishmentSwitcher() {
   const trigger = useRef<HTMLElement>(null)
   const fieldId = /^\/establecimientos\/([^/]+)/.exec(location.pathname)?.[1] || ""
   const current = farms.find(farm => farm.id === fieldId)
-  const tab = fieldId ? new URLSearchParams(location.search).get("tab") : null
+  const tab = fieldId ? establishmentTab(new URLSearchParams(location.search)) : null
   const tabQuery = tab ? `?${new URLSearchParams({ tab })}` : ""
 
   useEffect(() => {

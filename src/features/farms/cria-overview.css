@@ -62,6 +62,23 @@
   border-color: var(--ui-primary);
 }
 
+.cria-pregnancy-groups {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ui-space-2);
+  margin-top: var(--ui-space-2);
+}
+
+#root .cria-pregnancy-groups button {
+  min-height: 44px;
+  padding-inline: var(--ui-space-3);
+}
+
+#root .cria-pregnancy-groups button[aria-pressed="true"] {
+  background: var(--ui-primary-soft);
+  border-color: var(--ui-primary);
+}
+
 .cria-section h4 + .table-wrap {
   margin-top: 10px;
 }
@@ -155,41 +172,6 @@
 
 .cria-view-tabs {
   margin-block: 0 12px;
-}
-
-.cria-health-options {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 175px), 1fr));
-  gap: 10px;
-  max-width: 720px;
-  margin-block: 12px 16px;
-}
-
-.cria-health-option {
-  display: grid;
-  justify-items: start;
-  gap: 5px;
-  padding: 10px 12px;
-  text-align: left;
-  background: var(--ui-surface-muted);
-  border: 1px solid var(--ui-border);
-  border-radius: var(--ui-radius);
-  color: var(--ui-text);
-  cursor: pointer;
-}
-
-.cria-health-option[aria-pressed="true"] {
-  border-color: var(--ui-primary);
-  background: var(--ui-primary-soft);
-}
-
-.cria-health-option:focus-visible {
-  outline: 2px solid var(--ui-primary);
-  outline-offset: 2px;
-}
-
-.cria-health-option small {
-  color: var(--ui-text-secondary);
 }
 
 #root .establishment-health-view > .cria-health-panel { padding: clamp(14px, 3vw, 20px); }

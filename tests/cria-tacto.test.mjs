@@ -8,9 +8,21 @@ test("tacto uses explicit Gallagher values and keeps other values for review", (
   const result = summarizeTacto(["VACÍA", "CABEZA", "cuerpo", "cola", "", "sin dato"].map((value, index) => reading(String(index), value)))
   assert.deepEqual(result.vacia.map(row => row.id), ["0"])
   assert.deepEqual(result.prenada.map(row => row.id), ["1", "2", "3"])
+  assert.deepEqual(result.prenada.map(row => row.pregnancyGroup), ["cabeza", "cuerpo", "cola"])
   assert.deepEqual(result.pendiente.map(row => row.recorded), ["", "sin dato"])
   assert.equal(readGestation({ "Gestación": "VACIA", Notes: "preñada" }), "VACIA")
   assert.equal(readGestation({ Notes: "VACIA" }), "")
+})
+
+test("pregnancy groups use one explicit classification per animal", () => {
+  const result = summarizeTacto([
+    reading("1", "PREÑADA"), reading("1", "CABEZA"), reading("1", "cabeza"),
+    reading("2", "COLA"), reading("2", "CUERPO"),
+    reading("3", "PREÑADA"),
+  ])
+  assert.deepEqual(result.prenada.map(row => [row.id, row.pregnancyGroup]), [
+    ["1", "cabeza"], ["2", "sin_detalle"], ["3", "sin_detalle"],
+  ])
 })
 
 test("counts each animal once and puts conflicting results in pending", () => {

@@ -1,10 +1,11 @@
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useEffectEvent, useRef, useState } from "react"
 import { ArrowLeft, FileUp, Plus } from "lucide-react"
-import { Link } from "react-router-dom"
+import { Link, useLocation, useOutletContext } from "react-router-dom"
+import type { MobileCsvImport } from "@/components/layout/AppShell"
 import { PageHeader } from "@/components/ui/Presentation"
 import { reviewGallagherCsv, type CsvFileReview } from "@/services/gallagher-csv-preview.service"
 import { confirmGallagherCsv, type CsvConfirmationResult } from "@/services/gallagher-csv-confirm.service"
-import { csvConfirmationBlocker, eligibleCsvBatch, type CsvDestination, type CsvSessionType, type CsvHealthLink } from "./csv-confirmation"
+import { csvConfirmationBlocker, eligibleCsvBatch, type CsvDestination, type CsvActivity, type CsvHealthLink } from "./csv-confirmation"
 import { runCsvBatch, type CsvBatchReport } from "./csv-batch"
 import { CsvImportDialog } from "./CsvImportDialog"
 import { CsvReviewProgressDialog } from "./CsvReviewProgressDialog"
@@ -31,6 +32,12 @@ export function CsvImportPanel({ onConfirmed, pageTitle, sharedCsvId, sharedCata
   backTo?: string
 }) {
   const { profile } = useAuth()
+  const location = useLocation()
+  const mobileCsv = useOutletContext<{
+    mobileCsvImport: MobileCsvImport | null
+    clearMobileCsvImport(): void
+  } | null>()
+  const mobileRequest = mobileCsv?.mobileCsvImport
   const [confirming, setConfirming] = useState(false)
   const [confirmed, setConfirmed] = useState<Record<string,CsvConfirmationResult>>({})
   const [fileErrors, setFileErrors] = useState<Record<string,string>>({})
@@ -40,8 +47,9 @@ export function CsvImportPanel({ onConfirmed, pageTitle, sharedCsvId, sharedCata
   const [stopping, setStopping] = useState(false)
   const stopRequested = useRef(false)
   const sourceFiles = useRef<File[]>([])
-  const healthLinks = useRef(new Map<string, Record<string, CsvHealthLink>>())
-  const sessionTypes = useRef(new Map<string, CsvSessionType>())
+  const healthLinks = useRef(new Map<string, Record<string, CsvHealthLink[]>>())
+  const confirmedGroups = useRef(new Map<string, Record<string, string>>())
+  const sessionTypes = useRef(new Map<string, CsvActivity[]>())
   const saving = useRef(false)
   const [busy, setBusy] = useState(false), [progress, setProgress] = useState("")
   const [cancellingReview, setCancellingReview] = useState(false)
@@ -102,7 +110,7 @@ export function CsvImportPanel({ onConfirmed, pageTitle, sharedCsvId, sharedCata
       if (controller.signal.aborted) return
       const empty = checked.filter(file => file.empty && !file.error)
       const next = checked.filter(file => !file.empty || Boolean(file.error)).map(file => ({
-        ...file, sessionType: sessionTypes.current.get(file.hash), healthLinks: healthLinks.current.get(file.hash),
+        ...file, confirmedGroups: confirmedGroups.current.get(file.hash), activities: sessionTypes.current.get(file.hash) ?? [], healthLinks: healthLinks.current.get(file.hash),
       }))
       if (empty.length) {
         setEmptyNotice({names:empty.map(file=>file.file.name),hasOtherFiles:next.length>0})
@@ -116,6 +124,15 @@ export function CsvImportPanel({ onConfirmed, pageTitle, sharedCsvId, sharedCata
       if (!controller.signal.aborted) setError(cause && typeof cause === "object" && "message" in cause ? String(cause.message) : "No pudimos revisar los CSV.")
     } finally { if (request.current === controller) { request.current = null; setBusy(false); setProgress(""); setCancellingReview(false) } }
   }
+  const reviewMobileFiles = useEffectEvent((files: File[]) => {
+    mobileCsv?.clearMobileCsvImport()
+    void review(files)
+  })
+  useEffect(() => {
+    if (!mobileRequest || mobileRequest.path !== location.pathname + location.search || hasSharedCsv) return
+    const timer = window.setTimeout(() => reviewMobileFiles(mobileRequest.files), 0)
+    return () => window.clearTimeout(timer)
+  }, [mobileRequest, location.pathname, location.search, hasSharedCsv])
   function cancelReview() {
     setCancellingReview(true)
     request.current?.abort()
@@ -155,8 +172,8 @@ export function CsvImportPanel({ onConfirmed, pageTitle, sharedCsvId, sharedCata
       })
       setBatchReport(report)
       if(report.saved||report.alreadyImported)onConfirmed?.()
-      const allSharedDone = reviews?.every(file => !file.error && (confirmed[file.hash] || eligible.some(item => item.hash === file.hash)))
-      if(!report.failed&&!report.pending&&!report.stopped&&(!hasSharedCsv||allSharedDone)){
+      const allDone = reviews?.every(file => !file.error && (confirmed[file.hash] || eligible.some(item => item.hash === file.hash)))
+      if(!report.failed&&!report.pending&&!report.stopped&&allDone){
         if (hasSharedCsv) setSharedComplete(true)
         setReviews(null);setFileId("");setError("");setBatchReport(null);sourceFiles.current=[]
       }
@@ -164,9 +181,9 @@ export function CsvImportPanel({ onConfirmed, pageTitle, sharedCsvId, sharedCata
   }
 
 
-  function changeSessionType(file: CsvFileReview, sessionType: CsvSessionType) {
-    sessionTypes.current.set(file.hash, sessionType)
-    setReviews(current => current?.map(item => item.hash === file.hash ? { ...item, sessionType } : item) ?? null)
+  function changeSessionType(file: CsvFileReview, activities: CsvActivity[]) {
+    sessionTypes.current.set(file.hash, activities)
+    setReviews(current => current?.map(item => item.hash === file.hash ? { ...item, activities } : item) ?? null)
     setFileErrors(current => {
       const next = { ...current }
       delete next[file.file.id]
@@ -174,8 +191,18 @@ export function CsvImportPanel({ onConfirmed, pageTitle, sharedCsvId, sharedCata
     })
   }
 
-  function changeHealthLink(file: CsvFileReview, farmId: string, link: CsvHealthLink) {
-    const next = { ...healthLinks.current.get(file.hash), [farmId]: link }
+  function changeConfirmedGroup(file: CsvFileReview, next: Record<string, string>) {
+    confirmedGroups.current.set(file.hash, next)
+    setReviews(current => current?.map(item => item.hash === file.hash ? { ...item, confirmedGroups: next } : item) ?? null)
+    setFileErrors(current => {
+      const errors = { ...current }
+      delete errors[file.file.id]
+      return errors
+    })
+  }
+
+  function changeHealthLink(file: CsvFileReview, farmId: string, links: CsvHealthLink[]) {
+    const next = { ...healthLinks.current.get(file.hash), [farmId]: links }
     healthLinks.current.set(file.hash, next)
     setReviews(current => current?.map(item => item.hash === file.hash ? { ...item, healthLinks: next } : item) ?? null)
     setFileErrors(current => {
@@ -188,9 +215,9 @@ export function CsvImportPanel({ onConfirmed, pageTitle, sharedCsvId, sharedCata
   const importButtons = <div className="csv-import-buttons">
     {sourceFiles.current.length > 0 && reviews && reviews.length > 1 &&
       <button type="button" className="secondary-button" disabled={busy || confirming || readingShare} onClick={() => void review(sourceFiles.current)}>Revisar nuevamente</button>}
-    <button type="button" className={hasSharedCsv ? "secondary-button" : "primary-button"} disabled={busy || confirming || readingShare}
+    <button type="button" className="primary-button csv-desktop-import" disabled={busy || confirming || readingShare}
       aria-label="Importar CSV" title={pageTitle ? "Importar CSV" : undefined} onClick={() => input.current?.click()}>
-      {pageTitle ? <><Plus size={20} aria-hidden="true"/><span className="csv-mobile-import-label">Importar CSV</span></> : <><FileUp size={17} aria-hidden="true"/>{busy ? "Revisando…" : "Importar CSV"}</>}
+      {pageTitle ? <Plus size={20} aria-hidden="true"/> : <><FileUp size={17} aria-hidden="true"/>{busy ? "Revisando…" : "Importar CSV"}</>}
     </button>
   </div>
 
@@ -225,6 +252,6 @@ export function CsvImportPanel({ onConfirmed, pageTitle, sharedCsvId, sharedCata
       onRegistered={() => {
         setRegisteringTags(null)
         void review(sourceFiles.current)
-      }}/> : reviews&&!emptyNotice&&<CsvImportDialog destinationLabel={reviewedLabel} onHealthLinkChange={changeHealthLink} onSessionTypeChange={changeSessionType} files={reviews} confirmed={confirmed} errors={fileErrors} busy={confirming} progress={batchProgress} canConfirm={profile?.role==="super_admin"} onConfirm={()=>void confirmBatch()} onReview={()=>void review(sourceFiles.current)} onRegisterTags={profile?.role==="super_admin" ? setRegisteringTags : undefined} onCancel={()=>{if(saving.current)return;setReviews(null);setFileId("");setError("");setBatchReport(null);sourceFiles.current=[];sessionTypes.current.clear();healthLinks.current.clear()}}/>}
+      }}/> : reviews&&!emptyNotice&&<CsvImportDialog destinationLabel={reviewedLabel} onConfirmedGroupChange={changeConfirmedGroup} onHealthLinkChange={changeHealthLink} onSessionTypeChange={changeSessionType} files={reviews} confirmed={confirmed} errors={fileErrors} busy={confirming} progress={batchProgress} canConfirm={profile?.role==="super_admin"} onConfirm={()=>void confirmBatch()} onReview={()=>void review(sourceFiles.current)} onRegisterTags={profile?.role==="super_admin" ? setRegisteringTags : undefined} onCancel={()=>{if(saving.current)return;setReviews(null);setFileId("");setError("");setBatchReport(null);sourceFiles.current=[];sessionTypes.current.clear();healthLinks.current.clear();confirmedGroups.current.clear()}}/>}
   </section>
 }

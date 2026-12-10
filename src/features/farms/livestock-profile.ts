@@ -1,7 +1,7 @@
 export const livestockActivityLabels = {
   cria: "Cría",
   recria: "Recría",
-  terminacion: "Terminación a pasto",
+  terminacion: "Engorde",
 } as const
 
 export type LivestockActivity = keyof typeof livestockActivityLabels

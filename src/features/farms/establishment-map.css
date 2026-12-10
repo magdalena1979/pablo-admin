@@ -1,0 +1,127 @@
+.establishment-map {
+  display: grid;
+  gap: 12px;
+  padding: 16px;
+}
+
+.establishment-map h2,
+.establishment-map h3,
+.establishment-map p {
+  margin: 0;
+}
+
+.establishment-map-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+}
+
+.establishment-map-toolbar h2 {
+  margin-right: auto;
+}
+
+.establishment-map-toolbar label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 42px;
+}
+
+.establishment-map > svg {
+  width: 100%;
+  display: block;
+  height: clamp(480px, 74dvh, 860px);
+  touch-action: none;
+  user-select: none;
+  cursor: grab;
+  border-radius: 8px;
+  background: #22312a;
+}
+
+.establishment-map > svg.is-dragging {
+  cursor: grabbing;
+}
+
+@media (max-width: 640px) {
+  .establishment-map > svg {
+    height: clamp(350px, 62dvh, 580px);
+  }
+}
+
+.establishment-map > svg.is-placing {
+  cursor: crosshair;
+}
+
+.establishment-map .map-lot {
+  fill: #8feb9c28;
+  stroke: #d2ffbb;
+  stroke-width: 1.5px;
+  vector-effect: non-scaling-stroke;
+}
+
+.establishment-map .map-lot:hover,
+.establishment-map .map-lot[data-selected="true"] {
+  fill: #b5ef817a;
+}
+
+.establishment-map .map-mill circle {
+  fill: #16628e;
+  stroke: #fff;
+  stroke-width: 2;
+}
+
+.establishment-map .map-mill text {
+  fill: #fff;
+  font: 700 16px system-ui, sans-serif;
+  text-anchor: middle;
+  dominant-baseline: central;
+  pointer-events: none;
+}
+
+.establishment-map .map-pin,
+.establishment-map .map-cursor {
+  fill: #9e5429;
+  stroke: #fff;
+  stroke-width: 2;
+}
+
+.establishment-map .map-cursor {
+  fill: none;
+  pointer-events: none;
+}
+
+.establishment-map .map-pin[data-selected="true"],
+.establishment-map .map-mill[data-selected="true"] circle {
+  stroke: #ffdc78;
+  stroke-width: 4;
+}
+
+.establishment-map-detail,
+.establishment-map-form,
+.establishment-map-form label {
+  display: grid;
+  gap: 6px;
+  justify-items: start;
+}
+
+.establishment-map-detail {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.establishment-map-form {
+  justify-items: stretch;
+  max-width: 460px;
+}
+
+.establishment-map-form label {
+  justify-items: stretch;
+}
+
+.establishment-map-form input,
+.establishment-map-form textarea {
+  width: 100%;
+  font: inherit;
+  padding: 8px;
+}

@@ -82,7 +82,7 @@ export async function loadAtosaIdentification(importId: string, date: string, si
   const { data, error } = await supabase.from("gallagher_atosa_identifications")
     .select("description").eq("import_id", importId).eq("work_date", date).abortSignal(signal).maybeSingle()
   if (error?.code === "PGRST205" || error?.code === "42P01") {
-    throw new Error("Falta aplicar la migración 061 para guardar identificaciones de ATOSA.")
+    throw new Error("Falta aplicar la migración 061 para guardar identificaciones de aftosa.")
   }
   if (error) throw error
   return data?.description ?? ""
@@ -93,6 +93,6 @@ export async function saveAtosaIdentification(importId: string, date: string, de
   const { error } = await supabase.rpc("confirm_gallagher_atosa_identification", {
     p_import_id: importId, p_work_date: date, p_description: description,
   })
-  if (error?.code === "PGRST202") throw new Error("Falta aplicar la migración 061 para guardar identificaciones de ATOSA.")
+  if (error?.code === "PGRST202") throw new Error("Falta aplicar la migración 061 para guardar identificaciones de aftosa.")
   if (error) throw new Error(error.message)
 }

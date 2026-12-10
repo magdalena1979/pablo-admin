@@ -1,0 +1,109 @@
+.health-calendar {
+  touch-action: pan-y pinch-zoom;
+  max-width: 560px;
+}
+
+.health-calendar-header {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) 44px;
+  align-items: center;
+  gap: 8px;
+  text-align: center;
+}
+
+.health-calendar-header h2 {
+  margin: 0;
+  font-size: 1.125rem;
+  text-transform: capitalize;
+}
+
+#root .health-calendar-header button {
+  min-height: 44px;
+  padding: 0;
+}
+
+.health-calendar-days {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  margin-top: 8px;
+}
+
+.health-calendar-weekday {
+  padding-block: 6px;
+  text-align: center;
+  color: var(--ui-text-secondary);
+  font-size: .8rem;
+}
+
+.health-calendar-day {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-height: 44px;
+  border: 1px solid transparent;
+  border-radius: var(--ui-radius-sm);
+  background: transparent;
+  color: inherit;
+}
+
+button.health-calendar-day {
+  background: var(--ui-primary-soft);
+  color: var(--ui-primary);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.health-calendar-day > span {
+  position: absolute;
+  bottom: 4px;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.health-calendar-day[aria-current="date"] { border-color: var(--ui-primary); }
+button.health-calendar-day[aria-pressed="true"] { border-color: currentColor; }
+.health-calendar-applied { margin-top: 16px; }
+.health-calendar-applied :is(h3, h4) { margin: 0 0 8px; }
+.health-calendar-work-list {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.health-calendar-work {
+  --work-color: var(--group-color, #6946b9);
+  display: flex;
+  align-items: start;
+  justify-content: space-between;
+  gap: 6px 12px;
+  flex-wrap: wrap;
+  padding: 8px 10px;
+  border-inline-start: 4px solid var(--work-color);
+  border-radius: var(--ui-radius-sm);
+  background: color-mix(in srgb, var(--work-color) 12%, var(--ui-surface));
+}
+
+.health-calendar-work[data-applied="false"] {
+  border-inline-start-style: dashed;
+  background: color-mix(in srgb, var(--work-color) 6%, var(--ui-surface));
+}
+
+.health-calendar-work > div { flex: 1 1 170px; min-width: 0; }
+.health-calendar-work > div > * { display: block; overflow-wrap: anywhere; }
+.health-calendar-work > div > :is(span, small) { color: var(--ui-text-secondary); }
+
+.health-calendar-work-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: color-mix(in srgb, var(--work-color) 75%, black);
+  font-size: .8rem;
+  font-weight: 650;
+}
+.health-calendar-date + .health-calendar-date { margin-top: 14px; }
+.health-calendar-applied > a { margin-top: 12px; }

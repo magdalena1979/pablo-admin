@@ -1,6 +1,6 @@
 import { AppSelect } from "@/components/ui/AppSelect"
 import { RequestTimeoutError, withRequestTimeout } from "@/lib/request-timeout"
-import { Plus, Upload } from "lucide-react"
+import { Pencil, Plus, Upload } from "lucide-react"
 import { AddButton, PageHeader, Badge } from "@/components/ui/Presentation"
 import { Component, useEffect, useRef, useState, type ReactNode } from "react"
 import { Link, useParams, useSearchParams } from "react-router-dom"
@@ -20,11 +20,14 @@ import { CriaHealth } from "./CriaHealth"
 import { GallagherPlanReview } from "./GallagherPlanReview"
 import { LivestockOverview } from "./LivestockOverview"
 import { LivestockProfilePanel } from "./LivestockProfilePanel"
+import { EstablishmentLotsHome } from "./EstablishmentLotsHome"
+import { EstablishmentLandDetails } from "./EstablishmentLandDetails"
+import { establishmentTab, isLaArmonia } from "./establishment-home"
 import "./establishment.css"
 
-type Session = { id:string; title:string; session_date:string; session_type:string; source:string; status:string }
+type Session = { id:string; title:string; session_date:string; session_type:string; gallagher_activity_names?:string[]; source:string; status:string }
 function one<T>(value:T | T[] | null | undefined):T | undefined { return Array.isArray(value) ? value[0] : value ?? undefined }
-const tabs = [["hacienda", "Hacienda"], ["animales", "Animales"], ["sanidad", "Sanidad"], ["trabajos", "Trabajos realizados"], ["caravanas", "Caravanas"], ["datos", "Datos del establecimiento"], ["importar", "Importar CSV"]] as const
+const tabs = [["inicio", "Inicio"], ["hacienda", "Hacienda"], ["sanidad", "Sanidad"], ["trabajos", "Trabajos realizados"], ["caravanas", "Caravanas"], ["datos", "Datos del establecimiento"], ["importar", "Importar CSV"]] as const
 async function loadOwner(id: string) {
   const [owner] = await clientsService.list(id)
   if (!owner) throw new Error("No encontramos este establecimiento o no tenés acceso.")
@@ -39,7 +42,7 @@ async function loadSessions(id: string, renspaId: string, signal: AbortSignal): 
   const sessions: Session[] = []
   for (let offset = 0; ; offset += 500) {
     let query = supabase.from("livestock_work_sessions")
-      .select("id,title,session_date,session_type,source,status" + registry).eq("farm_id", id)
+      .select("id,title,session_date,session_type,source,status,gallagher_activity_names" + registry).eq("farm_id", id)
     if (renspaId) query = query.eq("registry_match.ear_tags.ear_tag_ranges.ear_tag_receipts.renspa_id", renspaId)
     const { data, error } = await query.order("session_date", { ascending: false }).order("id")
       .range(offset, offset + 499).abortSignal(signal).overrideTypes<Session[], { merge: false }>()
@@ -130,9 +133,10 @@ export function EstablishmentPage() {
 function EstablishmentContent({ id }: { id: string }) {
   const { profile } = useAuth()
   const [params, setParams] = useSearchParams()
-  const tabParam = params.get("tab") || "hacienda"
-  const tab = tabParam === "hacienda" && params.get("vista") === "animales" ? "animales" :
-    tabs.some(([key]) => key === tabParam) ? tabParam : "hacienda"
+  const owner = useEstablishmentData(id, true, loadOwner)
+  const client = owner.data
+  const farm = client?.farms.find(row => row.id === id)
+  const tab = establishmentTab(params)
   const renspaId = params.get("renspa") || ""
   const [query, setQuery] = useState("")
   const [search, setSearch] = useState("")
@@ -148,10 +152,8 @@ function EstablishmentContent({ id }: { id: string }) {
     return () => window.clearTimeout(timer)
   }, [query])
   const [selected, setSelected] = useState<AnimalRow | null>(null)
-  const owner = useEstablishmentData(id, true, loadOwner)
-  const client = owner.data
-  const farm = client?.farms.find(row => row.id === id)
-  const isHacienda = tab === "hacienda" || tab === "animales"
+  const isHacienda = tab === "hacienda"
+  const isHome = tab === "inicio"
   const [healthVisited, setHealthVisited] = useState(false)
   const [healthRevision, setHealthRevision] = useState(0)
   useEffect(() => { if (tab === "sanidad") setHealthVisited(true) }, [tab])
@@ -179,7 +181,7 @@ function EstablishmentContent({ id }: { id: string }) {
     setOverview(null)
     retryOverview(value => value + 1)
   }
-  const showAnimals = !!farm && isHacienda && !showOverview
+  const showAnimals = !!farm && isHome
   const pageKey = JSON.stringify([renspaId, search, page, pageRequest])
   const animalPage = loadedPage?.key === pageKey ? loadedPage.data : null
   useEffect(() => {
@@ -229,26 +231,30 @@ function EstablishmentContent({ id }: { id: string }) {
     <option value="">Todos los RENSPA</option>
     {farm.renspas.map(row => <option key={row.id} value={row.id}>{row.number}</option>)}
   </AppSelect>
-  return <section className={`page establishment-page compact-list-page${isHacienda ? " establishment-hacienda" : ""}`} aria-label={tabs.find(([key]) => key === tab)?.[1]}>
-    {isHacienda && <div className="compact-list-heading"><PageHeader title={tab === "animales" ? "Animales" : "Hacienda"} actions={
+  return <section className={`page establishment-page compact-list-page${isHacienda || isHome ? " establishment-hacienda" : ""}`} aria-label={tabs.find(([key]) => key === tab)?.[1]}>
+    {(isHome || isHacienda) && <div className="compact-list-heading"><PageHeader title={isHome ? "Inicio" : "Hacienda"} actions={
       <Link className="primary-button" to={farmUrl("importar")}><Upload size={17}/>Importar archivos</Link>
     }/></div>}
-    {isHacienda && (!showOverview || farm.renspas.length > 1 || renspaId) && <div className="hacienda-view-bar">
+    {(isHome || (isHacienda && (farm.renspas.length > 1 || renspaId))) && <div className="hacienda-view-bar">
       <div className="hacienda-view-filters">
         {(farm.renspas.length > 1 || renspaId) && renspaFilter}
-        {!showOverview && <label className="search"><input type="search" aria-label="Buscar animales del establecimiento" placeholder="Caravana o EID" value={query} onChange={event => setQuery(event.target.value)}/></label>}
+        {isHome && <label className="search"><input type="search" aria-label="Buscar animales del establecimiento" placeholder="Caravana o EID" value={query} onChange={event => setQuery(event.target.value)}/></label>}
       </div>
     </div>}
     {mountOverview && <div hidden={!showOverview}><OverviewBoundary key={`${renspaId}:${overviewAttempt}`} fallback={
       <div className="data-error" role="alert">No pudimos mostrar el resumen de Hacienda.
         <button className="secondary-button" type="button" onClick={reloadOverview}>Reintentar</button>
-        <Link className="secondary-button" to={farmUrl("animales")}>Ver animales</Link>
+        <Link className="secondary-button" to={farmUrl("inicio")}>Ver animales</Link>
       </div>
     }>
       <LivestockOverview farmId={id} renspaId={renspaId} profile={farm.livestockProfile} rows={currentOverview?.rows ?? null}
         animalsError={currentOverview?.error ?? ""} onRetryAnimals={reloadOverview}
         worksUrl={`?${worksParams}`}/>
     </OverviewBoundary></div>}
+    {isHacienda && !showOverview && <section className="panel data-panel">
+      <p>Configurá la actividad ganadera para ver el resumen de Hacienda.</p>
+      <Link className="secondary-button" to={farmUrl("datos")}>Ver datos del establecimiento</Link>
+    </section>}
     {showAnimals && <>
       {pageError ? <LoadError message={pageError} retry={() => { setPageError(""); retryPage(value => value + 1) }}/>
         : !animalPage ? <p role="status">Cargando animales…</p>
@@ -261,11 +267,12 @@ function EstablishmentContent({ id }: { id: string }) {
           onClick={() => setPage(value => value + 1)}>Siguiente</button>
       </nav>}
     </>}
-    {tab === "sanidad" && <><div className="compact-list-heading"><PageHeader title="Sanidad"/></div>
-      {(farm.renspas.length > 1 || renspaId) && <div className="toolbar compact-list-filters">{renspaFilter}</div>}
-    </>}
+    {isHome && isLaArmonia(farm) && <EstablishmentLotsHome farmId={id}/>}
+    {tab === "sanidad" && (farm.renspas.length > 1 || renspaId) &&
+      <div className="toolbar compact-list-filters">{renspaFilter}</div>}
     {(tab === "sanidad" || healthVisited) && <div hidden={tab !== "sanidad"} className="establishment-health-view">
-      <CriaHealth key={`${id}:${renspaId}:${healthRevision}`} farmId={id} renspaId={renspaId} active={tab === "sanidad"}/>
+      <CriaHealth key={`${id}:${renspaId}:${healthRevision}`} farmId={id} renspaId={renspaId} active={tab === "sanidad"}
+        reviewUrl={profile?.role === "super_admin" ? `?${worksParams}` : undefined}/>
     </div>}
     {tab === "trabajos" && <EstablishmentWorks key={`${id}:${renspaId}`} farm={farm} renspaId={renspaId}
       renspaFilter={farm.renspas.length > 1 || renspaId ? renspaFilter : null}
@@ -284,12 +291,15 @@ function EstablishmentContent({ id }: { id: string }) {
     {isData && <>
       <div className="compact-list-heading establishment-data-heading"><PageHeader title="Datos del establecimiento"/></div>
       {(farm.renspas.length > 1 || renspaId) && <div className="toolbar compact-list-filters">{renspaFilter}</div>}
-      <div className="establishment-details">
-      <section className="panel establishment-identity" aria-label="Información del establecimiento">
-        <header className="establishment-identity-header">
+      <div className="panel establishment-details">
+      <section className="establishment-identity" aria-label="Información del establecimiento">
+        <header className="establishment-details-header">
           <h2>{farm.name}</h2>
-          {profile?.role === "super_admin" && <Link className="secondary-button"
-            to={`/clientes?${new URLSearchParams({ cliente: client.id, campo: id, accion: "editar", renspa: renspaId })}`}>Editar ficha del cliente</Link>}
+          {profile?.role === "super_admin" && <Link className="secondary-button establishment-details-action"
+            aria-label="Editar ficha del cliente" title="Editar ficha del cliente"
+            to={`/clientes?${new URLSearchParams({ cliente: client.id, campo: id, accion: "editar", renspa: renspaId })}`}>
+            <Pencil size={17} aria-hidden="true"/><span>Editar ficha del cliente</span>
+          </Link>}
         </header>
         <dl>
           <div><dt>Cliente</dt><dd>{client.legalName}</dd></div>
@@ -301,22 +311,24 @@ function EstablishmentContent({ id }: { id: string }) {
           ...previous,
           farms: previous.farms.map(item => item.id === id ? { ...item, livestockProfile } : item),
         }))}/>
-      <section className="panel establishment-data-panel" aria-label="Registros sanitarios">
-        <header className="establishment-registry-header">
+      <section aria-label="Registros sanitarios">
+        <header className="establishment-details-header">
           <h2>RENSPA</h2>
           {profile?.role === "super_admin" && <Link className="secondary-button ui-add-button" aria-label="Agregar RENSPA" title="Agregar RENSPA"
             to={`/clientes?${new URLSearchParams({ cliente: client.id, campo: id, accion: "renspa", renspa: renspaId })}`}>
             <Plus size={20} aria-hidden="true"/><span className="ui-add-label">Agregar RENSPA</span>
           </Link>}
         </header>
-        <div className="table-wrap"><table className="data-table" aria-label="RENSPA del establecimiento">
-          <thead><tr><th scope="col">RENSPA</th><th scope="col">CUIG</th><th scope="col">CV</th></tr></thead>
-          <tbody>{farm.renspas.filter(row => !renspaId || row.id === renspaId).map(row =>
-            <tr key={row.id}><td>{row.number}</td><td>{row.cuig || "—"}</td><td>{row.cv || "—"}</td></tr>)}
-            {!farm.renspas.some(row => !renspaId || row.id === renspaId) && <tr><td colSpan={3}>No hay RENSPA para mostrar.</td></tr>}
-          </tbody>
-        </table></div>
+        {farm.renspas.some(row => !renspaId || row.id === renspaId)
+          ? <ul className="establishment-registry-list" aria-label="RENSPA del establecimiento">
+            {farm.renspas.filter(row => !renspaId || row.id === renspaId).map(row => <li key={row.id}>
+              <strong>{row.number}</strong>
+              <dl><div><dt>CUIG</dt><dd>{row.cuig || "—"}</dd></div><div><dt>CV</dt><dd>{row.cv || "—"}</dd></div></dl>
+            </li>)}
+          </ul>
+          : <p>No hay RENSPA para mostrar.</p>}
       </section>
+      <EstablishmentLandDetails key={id} farmId={id}/>
       </div>
     </>}
     {selected && <AnimalDetail animal={selected} onClose={() => setSelected(null)} onAnimalChange={animal => {
@@ -405,7 +417,7 @@ function EstablishmentWorks({ farm, renspaId, renspaFilter, onPlanLinked }: {
   const rows = [
     ...(sessions ?? []).map(row => ({
       id: `session:${row.id}`,
-      title: row.source === "gallagher" ? gallagherSessionTitle(row.title, row.session_type) : row.title,
+      title: row.source === "gallagher" ? gallagherSessionTitle(row.title, row.session_type, row.gallagher_activity_names) : row.title,
       date: row.session_date,
       session: row.source === "gallagher" && row.status === "confirmada" ? row : null,
       dateLabel: row.source === "gallagher"
@@ -460,7 +472,7 @@ function EstablishmentWorks({ farm, renspaId, renspaFilter, onPlanLinked }: {
     const session = row.session
     return session && <div className="gallagher-plan-row-actions">
       <button type="button" className="table-action" onClick={() => setPlanReview(session)}>Revisar jornada</button>
-      {session.session_type !== "sanidad" && <button type="button" className="table-action"
+      {session.session_type !== "sanidad" && !session.gallagher_activity_names?.length && <button type="button" className="table-action"
         onClick={() => editSessionType(session)}>Cambiar tipo</button>}
     </div>
   }
@@ -516,7 +528,7 @@ function EstablishmentWorks({ farm, renspaId, renspaFilter, onPlanLinked }: {
     </nav>}
     </>}
     {planReview && <GallagherPlanReview farmId={farm.id} sessionId={planReview.id}
-      title={gallagherSessionTitle(planReview.title, planReview.session_type)} onClose={() => setPlanReview(null)}
+      title={gallagherSessionTitle(planReview.title, planReview.session_type, planReview.gallagher_activity_names)} onClose={() => setPlanReview(null)}
       onLinked={() => { onPlanLinked(); retrySessions(value => value + 1) }}/>}
     {sessionEdit && <dialog className="dialog-card compact-dialog" ref={typeDialog} aria-labelledby="gallagher-type-title"
       onCancel={event => { event.preventDefault(); if (!classifying) setSessionEdit(null) }}>
