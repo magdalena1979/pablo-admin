@@ -1,5 +1,5 @@
 export interface CsvReading { row: number; eid: string; tag: string; date: string; time: string; sex: string; error: string }
-export interface RegisteredTag { eid: string; status: string; sex: string; client: string; clientId?: string; farm: string; farmId: string; renspa: string; renspaId: string }
+export interface RegisteredTag { eid: string; status: string; sex: string; client: string; clientId?: string; farm: string; farmId: string; renspa: string; renspaId: string; hasRearing?: boolean }
 export interface KnownAnimal { electronicId: string; farmId: string; tag: string | null; sex: string | null; active?: boolean; status?: string }
 export interface MatchedReading extends CsvReading { registration?: RegisteredTag; result: "coincidencia" | "conflicto" | "sin_alta" | "error"; detail: string }
 const normalizeHeader = (value: string) => value.trim().normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[_-]/g, " ").replace(/\s+/g, " ")

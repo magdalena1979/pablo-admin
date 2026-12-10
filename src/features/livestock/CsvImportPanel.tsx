@@ -48,6 +48,7 @@ export function CsvImportPanel({ onConfirmed, pageTitle, sharedCsvId, sharedCata
   const stopRequested = useRef(false)
   const sourceFiles = useRef<File[]>([])
   const healthLinks = useRef(new Map<string, Record<string, CsvHealthLink[]>>())
+  const sessionLocations = useRef(new Map<string, NonNullable<CsvFileReview["sessionLocations"]>>())
   const confirmedGroups = useRef(new Map<string, Record<string, string>>())
   const sessionTypes = useRef(new Map<string, CsvActivity[]>())
   const saving = useRef(false)
@@ -127,7 +128,7 @@ export function CsvImportPanel({ onConfirmed, pageTitle, sharedCsvId, sharedCata
       }
       const empty = checked.filter(file => file.empty && !file.error)
       const next = checked.filter(file => !file.empty || Boolean(file.error)).map(file => ({
-        ...file, confirmedGroups: confirmedGroups.current.get(file.hash), activities: sessionTypes.current.get(file.hash) ?? defaultCsvActivities(file), healthLinks: healthLinks.current.get(file.hash),
+        ...file, sessionLocations: sessionLocations.current.get(file.hash), confirmedGroups: confirmedGroups.current.get(file.hash), activities: sessionTypes.current.get(file.hash) ?? defaultCsvActivities(file), healthLinks: healthLinks.current.get(file.hash),
       }))
       if (empty.length) {
         setEmptyNotice({names:empty.map(file=>file.file.name),hasOtherFiles:next.length>0})
@@ -231,6 +232,16 @@ export function CsvImportPanel({ onConfirmed, pageTitle, sharedCsvId, sharedCata
     })
   }
 
+  function changeSessionLocations(file: CsvFileReview, next: NonNullable<CsvFileReview["sessionLocations"]>) {
+    sessionLocations.current.set(file.hash, next)
+    setReviews(current => current?.map(item => item.hash === file.hash ? { ...item, sessionLocations: next } : item) ?? null)
+    setFileErrors(current => {
+      const errors = { ...current }
+      delete errors[file.file.id]
+      return errors
+    })
+  }
+
   function changeConfirmedGroup(file: CsvFileReview, next: Record<string, string>) {
     confirmedGroups.current.set(file.hash, next)
     setReviews(current => current?.map(item => item.hash === file.hash ? { ...item, confirmedGroups: next } : item) ?? null)
@@ -296,12 +307,12 @@ export function CsvImportPanel({ onConfirmed, pageTitle, sharedCsvId, sharedCata
       onRegistered={() => {
         setRegisteringTags(null)
         void review(sourceFiles.current)
-      }}/> : reviews&&!emptyNotice&&<CsvImportDialog destinationLabel={reviewedLabel || destinationLabel} batchReport={batchReport} canChangeDestination={hasSharedCsv} onConfirmedGroupChange={changeConfirmedGroup} onHealthLinkChange={changeHealthLink} onSessionTypeChange={changeSessionType} files={reviews} confirmed={confirmed} errors={fileErrors} busy={confirming} progress={batchProgress} canConfirm={profile?.role==="super_admin"} onConfirm={()=>void confirmBatch()} onReview={()=>void review(sourceFiles.current)} onRegisterTags={profile?.role==="super_admin" ? setRegisteringTags : undefined} onCancel={()=>{if(saving.current)return;
+      }}/> : reviews&&!emptyNotice&&<CsvImportDialog destinationLabel={reviewedLabel || destinationLabel} batchReport={batchReport} canChangeDestination={hasSharedCsv} onConfirmedGroupChange={changeConfirmedGroup} onSessionLocationsChange={changeSessionLocations} onHealthLinkChange={changeHealthLink} onSessionTypeChange={changeSessionType} files={reviews} confirmed={confirmed} errors={fileErrors} busy={confirming} progress={batchProgress} canConfirm={profile?.role==="super_admin"} onConfirm={()=>void confirmBatch()} onReview={()=>void review(sourceFiles.current)} onRegisterTags={profile?.role==="super_admin" ? setRegisteringTags : undefined} onCancel={()=>{if(saving.current)return;
         if (hasSharedCsv) {
           const allSaved = reviews.every(file => Boolean(confirmed[file.hash] || file.confirmation))
           setSharedComplete(allSaved)
           setChoosingSharedDestination(!allSaved)
         }
-        setReviews(null);setFileId("");setError("");setBatchReport(null);sourceFiles.current=[];sessionTypes.current.clear();healthLinks.current.clear();confirmedGroups.current.clear()}}/>}
+        setReviews(null);setFileId("");setError("");setBatchReport(null);sourceFiles.current=[];sessionTypes.current.clear();healthLinks.current.clear();confirmedGroups.current.clear();sessionLocations.current.clear()}}/>}
   </section>
 }

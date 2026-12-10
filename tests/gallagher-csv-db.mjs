@@ -8,12 +8,16 @@ import { randomUUID, createHash } from "node:crypto"
 
 if (!process.argv[2]) throw new Error("Indicá la ruta del paquete temporal @electric-sql/pglite.")
 const { PGlite } = await import(pathToFileURL(join(resolve(process.argv[2]), "dist/index.js")).href)
+const skipLegacyWork = process.argv.includes("--skip-legacy-work")
 const db = new PGlite()
 let checks = 0
 const admin = randomUUID(), employee = randomUUID()
 await db.exec(`
   create role authenticated; create role anon;
   create schema auth;
+  create schema storage;
+  create table storage.buckets(id text primary key, name text, public boolean, file_size_limit integer, allowed_mime_types text[]);
+  create table storage.objects(bucket_id text, name text);
   create table auth.users(id uuid primary key);
   create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid $$;
   grant usage on schema public,auth to authenticated,anon;
@@ -23,7 +27,7 @@ await db.exec(`
 try {
   const dir = resolve("supabase/migrations")
   const migrations = (await readdir(dir)).filter(name => name.endsWith(".sql") && !name.includes("demo") &&
-    (Number(name.slice(0,3)) <= 54 || Number(name.slice(0,3)) >= 72)).sort()
+    (!skipLegacyWork || !name.startsWith("054_"))).sort()
   for (const name of migrations) {
     // gen_random_uuid is built into this PostgreSQL; pgcrypto is not bundled.
     const sql = (await readFile(join(dir,name), "utf8")).replace("create extension if not exists pgcrypto;", "")
@@ -114,19 +118,23 @@ try {
     row(2005, {expectedClientId:client2, expectedFarmId:farm2, expectedRenspaId:renspa2, expectedSex:"hembra"})])
   assert.equal(sparse.tags_used, 4)
   checks++;console.log("PASS: exact CSV registration preserves gaps, provenance and destinations; the same CSV imports")
-  const manualId = randomUUID(), linkedWorkId = randomUUID()
+  let manualId
   const editWork = id => db.query("select public.edit_pending_professional_work($1,'2026-11-19','Tacto corregido')", [id])
-  await db.query("select public.create_professional_work($1,$2,'2026-11-18','Tacto','{}'::uuid[])", [manualId, farmId])
-  await editWork(manualId)
-  const edited = (await db.query("select work_date::text as date,description from professional_works where id=$1", [manualId])).rows[0]
-  assert.deepEqual(edited, {date:"2026-11-19",description:"Tacto corregido"})
-  await db.query("select public.record_professional_invoice($1,$2,'0001','2026-11-20',null,null,array[$3::uuid],'{}'::uuid[])",
-    [randomUUID(), clientId, manualId])
-  await assert.rejects(() => editWork(manualId), /pendientes/)
-  await db.query("select public.create_professional_work($1,$2,'2026-11-18','Trabajo Gallagher',array[$3::uuid])",
-    [linkedWorkId, farmId, multiple.sessions.find(session => session.farm_id === farmId).session_id])
-  await assert.rejects(() => editWork(linkedWorkId), /manuales/)
-  checks++;console.log("PASS: manual work can be corrected before invoicing; invoiced and Gallagher-linked work remain protected")
+  if (!skipLegacyWork) {
+    manualId = randomUUID()
+    const linkedWorkId = randomUUID()
+    await db.query("select public.create_professional_work($1,$2,'2026-11-18','Tacto','{}'::uuid[])", [manualId, farmId])
+    await editWork(manualId)
+    const edited = (await db.query("select work_date::text as date,description from professional_works where id=$1", [manualId])).rows[0]
+    assert.deepEqual(edited, {date:"2026-11-19",description:"Tacto corregido"})
+    await db.query("select public.record_professional_invoice($1,$2,'0001','2026-11-20',null,null,array[$3::uuid],'{}'::uuid[])",
+      [randomUUID(), clientId, manualId])
+    await assert.rejects(() => editWork(manualId), /pendientes/)
+    await db.query("select public.create_professional_work($1,$2,'2026-11-18','Trabajo Gallagher',array[$3::uuid])",
+      [linkedWorkId, farmId, multiple.sessions.find(session => session.farm_id === farmId).session_id])
+    await assert.rejects(() => editWork(linkedWorkId), /manuales/)
+    checks++;console.log("PASS: manual work can be corrected before invoicing; invoiced and Gallagher-linked work remain protected")
+  }
   await assert.rejects(()=>db.query("update ear_tags set status='disponible'"),/permission/)
   checks++;console.log("PASS: direct stock writes are forbidden")
   await assert.rejects(()=>db.query("select public.revert_livestock_import($1,'test')",[first.sessions[0].import_id]),/caravanas utilizadas/)
@@ -166,12 +174,44 @@ try {
   assert.deepEqual(linked[0].metadata.rawCsv,unknownVisual.rawCsv)
   assert.equal((await confirm("mixed-identity", [autoVisual, unknownVisual])).pending,0)
   checks++;console.log("PASS: visual-only rows match within the chosen farm or remain pending for manual linking")
+  const priorLot = randomUUID(), currentLot = randomUUID(), otherFarmLot = randomUUID()
+  await db.query("insert into lots(id,farm_id,name,hectares) values ($1,$4,'Lote 7B',1),($2,$4,'Lote 4',1),($3,$5,'Otro lote',1)",
+    [priorLot, currentLot, otherFarmLot, farmId, farm2])
+  await assert.rejects(() => db.query("select public.create_herd_with_lot($1,'Recría',$2)", [farmId, otherFarmLot]), /lote activo/)
+  await db.query("select public.create_herd_with_lot($1,'Recría',$2)", [farmId, currentLot])
+  const herdId = (await db.query("select id from herds where farm_id=$1 and name='Recría'", [farmId])).rows[0].id
+  await db.query("update animals set herd_id=$1, lot_id=$2 where id=$3", [herdId, currentLot, animalId])
+  const historicalImport = async (lotId) => (await db.query(
+    "select public.confirm_gallagher_csv_with_session_location($1,$2,$3,$4,'[]','{}','{}',$5) as result",
+    ["historical.csv", hash("historical"), JSON.stringify(["ID electrónico","Número de etiqueta","Fecha","Time","TONO"]),
+      JSON.stringify([row(1858, { date: "2025-05-01" })]), JSON.stringify({ [farmId]: { herdId, lotId } })],
+  )).rows[0].result
+  const beforeHistorical = await snapshot()
+  await assert.rejects(() => historicalImport(otherFarmLot), /lote no corresponde/)
+  assert.deepEqual(await snapshot(), beforeHistorical)
+  const historical = await historicalImport(priorLot)
+  assert.equal((await historicalImport(currentLot)).already_imported, true)
+  const herdLot = async () => (await db.query("select lot_id from herds where id=$1", [herdId])).rows[0].lot_id
+  assert.equal(await herdLot(), currentLot)
+  const move = (lotId, expected) => db.query("select public.move_herd_to_lot($1,$2,$3)", [herdId, lotId, expected])
+  await assert.rejects(() => move(otherFarmLot, currentLot), /lote activo/)
+  await assert.rejects(() => move(priorLot, null), /lote actual cambió/)
+  await move(priorLot, currentLot)
+  await move(priorLot, currentLot)
+  assert.equal(await herdLot(), priorLot)
+  assert.equal((await db.query("select lot_id from animals where id=$1", [animalId])).rows[0].lot_id, priorLot)
+  assert.deepEqual((await db.query("select from_lot_id,to_lot_id,animal_count,status from livestock_movements where herd_id=$1", [herdId])).rows,
+    [{ from_lot_id: currentLot, to_lot_id: priorLot, animal_count: 1, status: "confirmado" }])
+  assert.deepEqual((await db.query("select herd_id,lot_id,lot_name from livestock_work_sessions where id=$1", [historical.sessions[0].session_id])).rows,
+    [{ herd_id: herdId, lot_id: priorLot, lot_name: "Lote 7B" }])
+  checks++;console.log("PASS: a historical import records its own location and only an explicit movement changes the current lot")
   await db.query("select set_config('request.jwt.claim.sub',$1,false)",[employee])
+  await assert.rejects(() => move(currentLot, priorLot), /permiso/)
   assert.equal((await db.query("select count(*) n from ear_tag_session_links")).rows[0].n,0)
   assert.equal((await db.query("select count(*) n from gallagher_csv_confirmations")).rows[0].n,0)
   await assert.rejects(()=>confirm("forbidden",six),/permiso/)
   await assert.rejects(()=>register(randomUUID(),[2050]),/permiso/)
-  await assert.rejects(()=>editWork(manualId),/permiso/)
+  if (manualId) await assert.rejects(()=>editWork(manualId),/permiso/)
   checks++;console.log("PASS: unassigned user cannot see links or confirm")
   console.log(`${checks} PostgreSQL integration checks passed`)
 } finally { await db.close() }

@@ -25,18 +25,23 @@ export async function confirmGallagherCsv(review: CsvFileReview): Promise<CsvCon
   if (!supabase) throw new Error("Supabase no está configurado.")
   const payload = csvConfirmationPayload(review)
   const health = usesHealthPlan(review.sessionType) || Object.values(review.healthLinks ?? {}).some(links => links.length > 0)
+  const locations = Object.fromEntries(Object.entries(review.sessionLocations ?? {}).filter(([, location]) => location.lotId || location.herdId))
+  const hasLocation = Object.keys(locations).length > 0
   const { data, error } = review.activities !== undefined
-    ? await supabase.rpc("confirm_gallagher_csv_plan_groups", {
+    ? await supabase.rpc(hasLocation ? "confirm_gallagher_csv_with_session_location" : "confirm_gallagher_csv_plan_groups", {
       p_filename: payload.p_filename, p_file_hash: payload.p_file_hash,
       p_headers: payload.p_headers, p_rows: payload.p_rows,
       p_activities: review.activities, p_health_links: review.healthLinks ?? {},
       p_confirmed_groups: review.confirmedGroups ?? {},
+      ...(hasLocation ? { p_locations: locations } : {}),
     })
     : health
       ? await supabase.rpc("confirm_gallagher_csv_with_health_plan", { ...payload, p_health_links: review.healthLinks ?? {} })
       : await supabase.rpc("confirm_gallagher_csv_with_session_type", payload)
   if (error) {
-    if (error.code === "PGRST202") throw new Error("Falta aplicar la migración de confirmación de jornadas Gallagher en Supabase.")
+    if (error.code === "PGRST202") throw new Error(hasLocation
+      ? "Falta aplicar la migración 082 para guardar el lote de la jornada."
+      : "Falta aplicar la migración de confirmación de jornadas Gallagher en Supabase.")
     if (error.code === "42883") throw new Error("Falta una función de importación requerida. Revisá que estén aplicadas las migraciones 047 y 057.")
     if (error.code === "42501") throw new Error("No tenés permiso para confirmar la vinculación.")
     throw error

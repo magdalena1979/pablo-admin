@@ -17,14 +17,19 @@ export async function loadWeighings(farmId: string, signal: AbortSignal) {
   async function events() {
     const result: Weighing[] = []
     for (let offset = 0; ; offset += pageSize) {
-      const { data, error } = await db.from("animal_events").select("animal_id,event_date,metadata")
-        .eq("farm_id", farmId).eq("event_type", "pesaje").is("voided_at", null)
+      const { data, error } = await db.from("animal_events").select("animal_id,event_date,event_type,metadata")
+        .eq("farm_id", farmId)
+        .or("event_type.eq.pesaje,and(event_type.eq.lectura,source.eq.gallagher,source_key.like.pendiente:*)")
+        .is("voided_at", null)
+        .order("event_type", { ascending: false })
         .order("event_date", { ascending: false }).order("id").range(offset, offset + pageSize - 1).abortSignal(signal)
       if (error) throw error
       for (const row of data) {
-        const kg = Number(row.metadata?.weight_kg)
-        const date = dateOf(row.event_date)
-        if (row.animal_id && date && Number.isFinite(kg) && kg > 0) result.push({ animalId: row.animal_id, date, kg })
+        const kg = row.event_type === "pesaje" ? Number(row.metadata?.weight_kg) : recordedWeight(row.metadata?.rawCsv)
+        const date = row.metadata?.sourceDate || dateOf(row.event_date)
+        if (row.animal_id && date && kg !== null && Number.isFinite(kg) && kg > 0) {
+          result.push({ animalId: row.animal_id, date, kg })
+        }
       }
       if (data.length < pageSize) return result
     }

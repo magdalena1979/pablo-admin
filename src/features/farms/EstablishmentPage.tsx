@@ -21,12 +21,13 @@ import { GallagherPlanReview } from "./GallagherPlanReview"
 import { LivestockOverview } from "./LivestockOverview"
 import { LivestockProfilePanel } from "./LivestockProfilePanel"
 import { EstablishmentLandDetails } from "./EstablishmentLandDetails"
+import { FarmHerds } from "./FarmHerds"
 import { establishmentTab } from "./establishment-home"
 import "./establishment.css"
 
 const FarmWeightGain = lazy(() => import("./FarmWeightGain").then(module => ({ default: module.FarmWeightGain })))
 
-type Session = { id:string; title:string; session_date:string; session_type:string; gallagher_activity_names?:string[]; source:string; status:string }
+type Session = { id:string; title:string; session_date:string; session_type:string; gallagher_activity_names?:string[]; source:string; status:string; lot_name?:string }
 function one<T>(value:T | T[] | null | undefined):T | undefined { return Array.isArray(value) ? value[0] : value ?? undefined }
 const tabs = [["inicio", "Inicio"], ["hacienda", "Hacienda"], ["sanidad", "Sanidad"], ["trabajos", "Trabajos realizados"], ["caravanas", "Caravanas"], ["datos", "Datos del establecimiento"], ["importar", "Importar CSV"]] as const
 async function loadOwner(id: string) {
@@ -42,8 +43,7 @@ async function loadSessions(id: string, renspaId: string, signal: AbortSignal): 
     : ""
   const sessions: Session[] = []
   for (let offset = 0; ; offset += 500) {
-    let query = supabase.from("livestock_work_sessions")
-      .select("id,title,session_date,session_type,source,status,gallagher_activity_names" + registry).eq("farm_id", id)
+    let query = supabase.from("livestock_work_sessions").select("*" + registry).eq("farm_id", id)
     if (renspaId) query = query.eq("registry_match.ear_tags.ear_tag_ranges.ear_tag_receipts.renspa_id", renspaId)
     const { data, error } = await query.order("session_date", { ascending: false }).order("id")
       .range(offset, offset + 499).abortSignal(signal).overrideTypes<Session[], { merge: false }>()
@@ -154,13 +154,14 @@ function EstablishmentContent({ id }: { id: string }) {
   }, [query])
   const [selected, setSelected] = useState<AnimalRow | null>(null)
   const isHacienda = tab === "hacienda"
+  const herdsView = isHacienda && params.get("vista") === "rodeos"
   const isHome = tab === "inicio"
   const individualView = isHacienda && (params.get("vista") === "animales" || params.get("tab") === "animales")
   const [healthVisited, setHealthVisited] = useState(false)
   const [healthRevision, setHealthRevision] = useState(0)
   useEffect(() => { if (tab === "sanidad") setHealthVisited(true) }, [tab])
   const [keepOverview, setKeepOverview] = useState(false)
-  const showOverview = !!farm?.livestockProfile.primary && isHacienda && !individualView
+  const showOverview = !!farm?.livestockProfile.primary && isHacienda && !individualView && !herdsView
   useEffect(() => { if (showOverview) setKeepOverview(true) }, [showOverview])
   const mountOverview = (showOverview || keepOverview) && !!farm?.livestockProfile.primary
   const hasGrowthOverview = mountOverview && !!farm?.livestockProfile.activities.some(activity => activity !== "cria")
@@ -246,14 +247,16 @@ function EstablishmentContent({ id }: { id: string }) {
       </Suspense>}
     {isHacienda && <div className="hacienda-view-bar">
       <nav aria-label="Vistas de Hacienda" className="hacienda-section-views">
-        <Link className="secondary-button" to={farmUrl("hacienda")} aria-current={!individualView ? "page" : undefined}>Resumen</Link>
+        <Link className="secondary-button" to={farmUrl("hacienda")} aria-current={!individualView && !herdsView ? "page" : undefined}>Resumen</Link>
         <Link className="secondary-button" to={farmUrl("hacienda", "animales")} aria-current={individualView ? "page" : undefined}>Por caravana</Link>
+        <Link className="secondary-button" to={farmUrl("hacienda", "rodeos")} aria-current={herdsView ? "page" : undefined}>Rodeos</Link>
       </nav>
-      <div className="hacienda-view-filters">
+      {!herdsView && <div className="hacienda-view-filters">
         {(farm.renspas.length > 1 || renspaId) && renspaFilter}
         {individualView && <label className="search"><input type="search" aria-label="Buscar animales del establecimiento" placeholder="Caravana o EID" value={query} onChange={event => setQuery(event.target.value)}/></label>}
-      </div>
+      </div>}
     </div>}
+    {herdsView && <FarmHerds key={id} farmId={id} canManage={profile?.role === "super_admin"}/>}
     {mountOverview && <div hidden={!showOverview}><OverviewBoundary key={`${renspaId}:${overviewAttempt}`} fallback={
       <div className="data-error" role="alert">No pudimos mostrar el resumen de Hacienda.
         <button className="secondary-button" type="button" onClick={reloadOverview}>Reintentar</button>
@@ -264,7 +267,7 @@ function EstablishmentContent({ id }: { id: string }) {
         animalsError={currentOverview?.error ?? ""} onRetryAnimals={reloadOverview}
         worksUrl={`?${worksParams}`}/>
     </OverviewBoundary></div>}
-    {isHacienda && !individualView && !showOverview && <section className="panel data-panel">
+    {isHacienda && !individualView && !herdsView && !showOverview && <section className="panel data-panel">
       <p>Configurá la actividad ganadera para ver el resumen de Hacienda.</p>
       <Link className="secondary-button" to={farmUrl("datos")}>Ver datos del establecimiento</Link>
     </section>}
@@ -451,11 +454,12 @@ function EstablishmentWorks({ farm, renspaId, renspaFilter, onPlanLinked }: {
         : new Date(row.session_date).toLocaleDateString("es-AR", { timeZone: "America/Argentina/Buenos_Aires" }),
       source: row.source === "gallagher" ? "Gallagher" : row.source,
       status: row.status, sessionId: row.id,
+      lotName: row.lot_name,
       editable: null,
     })),
     ...(canRegister ? manual : []).map(row => ({
       id: `work:${row.id}`, title: row.description, date: row.work_date, dateLabel: row.work_date.split("-").reverse().join("/"),
-      source: "Manual", session: null, status: "registrado", sessionId: null, editable: row.invoiced ? null : row,
+      source: "Manual", session: null, status: "registrado", sessionId: null, lotName: undefined, editable: row.invoiced ? null : row,
     })),
   ].sort((a, b) => b.date.localeCompare(a.date) || a.id.localeCompare(b.id))
 
@@ -527,7 +531,8 @@ function EstablishmentWorks({ farm, renspaId, renspaFilter, onPlanLinked }: {
       <table className="data-table" aria-label="Trabajos realizados">
         <thead><tr><th scope="col">Fecha</th><th scope="col">Trabajo</th><th scope="col">RENSPA</th>
           <th scope="col">Animales vinculados</th><th scope="col">Origen</th><th scope="col">Estado</th>{canRegister && <th scope="col">Acción</th>}</tr></thead>
-        <tbody>{pageRows.map(row => <tr key={row.id}><td>{row.dateLabel}</td><td>{row.title}</td><td>{linkedDetails(row.sessionId).renspa}</td>
+        <tbody>{pageRows.map(row => <tr key={row.id}><td>{row.dateLabel}</td><td>{row.title}
+          {row.lotName && <div>Lote de la jornada · {row.lotName}</div>}</td><td>{linkedDetails(row.sessionId).renspa}</td>
           <td>{linkedDetails(row.sessionId).animals}</td><td>{row.source}</td><td>{badge(row.status)}</td>
           {canRegister && <td>{rowAction(row)}</td>}</tr>)}
           {!rows.length && <tr><td colSpan={canRegister ? 7 : 6}>No hay trabajos para mostrar.</td></tr>}
@@ -540,6 +545,7 @@ function EstablishmentWorks({ farm, renspaId, renspaFilter, onPlanLinked }: {
         return <li className="panel" key={row.id}>
         <div>{row.dateLabel} · {row.source}{badge(row.status)}</div>
         <strong>{row.title}</strong>
+        {row.lotName && <p>Lote de la jornada · {row.lotName}</p>}
         {farm.renspas.length > 1 && details.renspa !== "—" && <p>RENSPA {details.renspa}</p>}
         <div className="establishment-work-mobile-action">
           {details.animals !== "—" && <p>{details.animals} animales vinculados</p>}

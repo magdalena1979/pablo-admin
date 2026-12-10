@@ -345,6 +345,17 @@
   gap: 8px;
 }
 
+.farm-herd-form {
+  display: grid;
+  gap: 12px;
+  padding: 16px;
+  margin-block-end: 16px;
+}
+
+.farm-herd-form .form-field {
+  max-width: 28rem;
+}
+
 #root .hacienda-section-views a[aria-current] {
   background: var(--ui-primary-soft);
   border-color: var(--ui-primary);
