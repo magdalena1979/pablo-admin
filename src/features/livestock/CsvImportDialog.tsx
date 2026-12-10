@@ -4,15 +4,17 @@ import { AppSelect } from "@/components/ui/AppSelect"
 import { HealthPlanLinkPicker } from "@/features/farms/HealthPlanLinkPicker"
 import { supabase } from "@/lib/supabase"
 import { FileUp, FileWarning, X } from "lucide-react"
-import type { CsvFileReview } from "@/services/gallagher-csv-preview.service"
+import { csvWeightPreview, type CsvFileReview } from "@/services/gallagher-csv-preview.service"
 import type { CsvConfirmationResult } from "@/services/gallagher-csv-confirm.service"
 import { csvConfirmationBlocker, eligibleCsvBatch, csvSessionTypes, csvOnlyMales, suggestedCsvSessionType, type CsvHealthLink, type CsvActivity } from "./csv-confirmation"
 import { listHealthPlanItems, type AssignedHealthPlanItem } from "@/features/farms/health-plan.service"
 import { summarizeCsvObservations } from "@/features/farms/cria-tacto"
+import { formatLivestockDate } from "@/features/farms/livestock-date"
+import type { CsvBatchReport } from "./csv-batch"
 import { missingGallagherTags } from "./GallagherTagRegistrationDialog"
 import "./csv-import-dialog.css"
 
-export function CsvImportDialog({files,confirmed,errors,busy,progress,canConfirm,destinationLabel,onConfirm,onCancel,onReview,onRegisterTags,onSessionTypeChange,onHealthLinkChange,onConfirmedGroupChange}:{files:CsvFileReview[];confirmed:Record<string,CsvConfirmationResult>;errors:Record<string,string>;busy:boolean;progress:string;canConfirm:boolean;destinationLabel?:string;onConfirm():void;onCancel():void;onReview():void;onRegisterTags?(file:CsvFileReview):void;onSessionTypeChange(file:CsvFileReview,activities:CsvActivity[]):void;onHealthLinkChange(file:CsvFileReview,farmId:string,links:CsvHealthLink[]):void;onConfirmedGroupChange(file:CsvFileReview,groups:Record<string,string>):void}){
+export function CsvImportDialog({files,confirmed,errors,busy,progress,canConfirm,destinationLabel,batchReport,canChangeDestination,onConfirm,onCancel,onReview,onRegisterTags,onSessionTypeChange,onHealthLinkChange,onConfirmedGroupChange}:{files:CsvFileReview[];confirmed:Record<string,CsvConfirmationResult>;errors:Record<string,string>;busy:boolean;progress:string;canConfirm:boolean;destinationLabel?:string;batchReport:CsvBatchReport|null;canChangeDestination:boolean;onConfirm():void;onCancel():void;onReview():void;onRegisterTags?(file:CsvFileReview):void;onSessionTypeChange(file:CsvFileReview,activities:CsvActivity[]):void;onHealthLinkChange(file:CsvFileReview,farmId:string,links:CsvHealthLink[]):void;onConfirmedGroupChange(file:CsvFileReview,groups:Record<string,string>):void}){
  const ref=useRef<HTMLDialogElement>(null)
  const [finalCheck,setFinalCheck]=useState(false)
  useEffect(()=>{const previous=document.activeElement as HTMLElement|null;const dialog=ref.current;dialog?.showModal();return()=>{dialog?.close();previous?.focus()}},[])
@@ -81,6 +83,12 @@ export function CsvImportDialog({files,confirmed,errors,busy,progress,canConfirm
     }
     onConfirmedGroupChange(file, next)
   }
+  const weights = csvWeightPreview(file)
+  const readyWeights = weights.filter(({row}) => row.result === "coincidencia")
+  const pendingWeights = weights.filter(({row}) => row.result === "sin_alta").length
+  const weightDates = [...new Set(weights.map(({row}) => row.date).filter(Boolean))].sort()
+  const weightPeriod = weightDates.length <= 1 ? formatLivestockDate(weightDates[0])
+    : `${formatLivestockDate(weightDates[0])} al ${formatLivestockDate(weightDates[weightDates.length - 1])}`
   const count=(sex?:string)=>new Set(file.rows.filter(row=>row.result==="coincidencia"&&(!sex||row.registration?.sex===sex)).map(row=>row.eid)).size
   const unresolved = file.rows.filter(row => row.result === "sin_alta")
   const missing=missingGallagherTags(file)
@@ -93,7 +101,7 @@ export function CsvImportDialog({files,confirmed,errors,busy,progress,canConfirm
   const requiredPlan = selected.some(activity => activity.code === "sanidad")
   const custom = selected.find(activity => activity.code === "")
   const standard = [
-    {code: "tacto", name: "Tacto"}, {code: "raspaje_toros", name: "Raspaje de toros"},
+    {code: "pesaje", name: "Pesaje"}, {code: "tacto", name: "Tacto"}, {code: "raspaje_toros", name: "Raspaje de toros"},
     {code: "sanidad", name: "Sanidad"}, {code: "sangrado", name: "Sangrado"},
   ]
   const options = [...standard, ...catalog.filter(activity => !["otro", "tacto_sanidad", "tacto_y_sanidad"].includes(activity.code) &&
@@ -104,17 +112,29 @@ export function CsvImportDialog({files,confirmed,errors,busy,progress,canConfirm
       ? selected.filter(item => item.code !== activity.code) : [...selected, activity.code ? activity : {...activity, name: ""}])
   }
   const suggestion = suggestedCsvSessionType(file.file.name)
+  const confirmedGroupCount = Object.values(groupSelections).filter(Boolean).length
   const pickedPlanCount = Object.values(file.healthLinks ?? {}).reduce((count, links) => count + links.length, 0)
-  return <article key={file.file.id} className="csv-dialog-file"><div className="csv-dialog-file-heading"><strong>{file.file.name}</strong><span className={done?"saved":reason?"blocked":"ready"}>{done?"Guardado":reason?"Requiere atención":"Listo"}</span></div>
-   <p>{count()} animales · {count("macho")} machos · {count("hembra")} hembras</p>
+  return <article key={file.file.id} className="csv-dialog-file"><div className="csv-dialog-file-heading"><strong>{file.file.name}</strong><span className={done?"saved":reason?"blocked":"ready"}>{done ? done.already_imported ? "Ya importado" : "Guardado" : reason ? "Requiere atención" : "Listo"}</span></div>
+   {weights.length > 0 && <div className="csv-weighing-preview">
+     <strong>Pesaje · {weightPeriod}</strong>
+     <p>{readyWeights.length} {readyWeights.length === 1 ? "pesaje vinculado" : "pesajes vinculados"}{done ? "" : " para guardar"}</p>
+     {!done && pendingWeights > 0 && <p>{pendingWeights} {pendingWeights === 1 ? "pesaje pendiente de vincular" : "pesajes pendientes de vincular"}</p>}
+     {!done && readyWeights.length > 0 && <details>
+       <summary>Ver muestra de pesos</summary>
+       <ul>{readyWeights.slice(0, 5).map(({ row, weight }) => <li key={row.row}>{row.tag || row.eid} · {weight.toLocaleString("es-AR")} kg</li>)}</ul>
+     </details>}
+   </div>}
+   {done && <p>{done.readings} lecturas guardadas · {done.created} animales nuevos · {done.existing} ya registrados</p>}
+   {!done && <p>{count()} animales · {count("macho")} machos · {count("hembra")} hembras</p>}
    {done ? (done.pending ?? 0) > 0 && <p>{done.pending} lecturas pendientes de vincular.</p> :
      unresolved.length > 0 && <details>
        <summary>{unresolved.length} lecturas por vincular</summary>
        <p>Las lecturas sin coincidencia se guardan como pendientes. Podés vincularlas desde Identificación en la ficha del animal.</p>
        <ul>{unresolved.map(row => <li key={row.row}>Fila {row.row} · {row.tag || "Sin visual"} · {row.eid || "Sin EID"}</li>)}</ul>
      </details>}
-   {!done && !file.confirmation && !file.error && canConfirm && <fieldset className="csv-session-type" disabled={busy}>
-     <legend>Actividades de la jornada</legend>
+   {!done && !file.confirmation && !file.error && canConfirm && <details open={requiredPlan || undefined}>
+     <summary>Actividades de la jornada{selected.length > 0 ? ` · ${selected.map(item => item.name || "Otro").join(", ")}` : ""}</summary>
+     <fieldset className="csv-session-type" aria-label="Actividades de la jornada" disabled={busy}>
      {catalogError && <p role="alert">No se pudo cargar el catálogo de actividades.</p>}
      {[...options, {code: "", name: "Otro"}].map(activity => <label key={activity.code}>
        <input type="checkbox" checked={selected.some(item => item.code === activity.code)} onChange={() => toggle(activity)}/>
@@ -126,9 +146,9 @@ export function CsvImportDialog({files,confirmed,errors,busy,progress,canConfirm
      </label>}
      {suggestion !== "otro" && options.some(item => item.code === suggestion) &&
        <small>Por el nombre del archivo, se sugiere {csvSessionTypes[suggestion].toLowerCase()}.</small>}
-   </fieldset>}
+   </fieldset></details>}
    {!done && !file.confirmation && !file.error && canConfirm && classificationChoices.length > 0 && <details>
-     <summary>Confirmar grupos de animales</summary>
+     <summary>Confirmar grupos de animales{confirmedGroupCount ? ` · ${confirmedGroupCount} seleccionados` : ""}</summary>
      <p>Elegí el grupo para los animales sin categoría confirmada. Esto determina qué trabajos les corresponden en el plan sanitario.</p>
      {classificationChoices.length > 1 && commonGroupOptions.length > 0 && <label className="form-field">
        <span>Asignar un grupo a todos los animales sin clasificar de este CSV</span>
@@ -138,6 +158,7 @@ export function CsvImportDialog({files,confirmed,errors,busy,progress,canConfirm
          {commonGroupOptions.map(group => <option key={group}>{group}</option>)}
        </AppSelect>
      </label>}
+     <details><summary>Editar el grupo por caravana</summary>
      {classificationChoices.map(({ key, registration, row, options }) => <label key={key} className="form-field">
          <span>{row.tag || row.eid} · {registration.farm}</span>
          <AppSelect value={file.confirmedGroups?.[key] ?? ""} disabled={busy}
@@ -146,6 +167,7 @@ export function CsvImportDialog({files,confirmed,errors,busy,progress,canConfirm
            {options.map(group => <option key={group}>{group}</option>)}
          </AppSelect>
        </label>)}
+     </details>
    </details>}
    {!done && !file.confirmation && !file.error && canConfirm && owners.length > 0 && <details className="csv-health-links" open={requiredPlan || undefined}>
      <summary>Vincular trabajos al plan sanitario{pickedPlanCount ? ` (${pickedPlanCount})` : requiredPlan ? " (obligatorio)" : " (opcional)"}</summary>
@@ -193,15 +215,21 @@ export function CsvImportDialog({files,confirmed,errors,busy,progress,canConfirm
    </p>}
    {observations.sangrado > 0 && <p>Sangrado para brucelosis · {observations.sangrado} lecturas marcadas</p>}
    {owners.map(owner=><p key={`${owner.farmId}:${owner.renspaId}`}><b>{owner.farm}</b> · {owner.client}<small>RENSPA {owner.renspa}</small></p>)}
-   {!done&&reason&&<div className="csv-dialog-warning">{!file.error&&missing.length&&!requiredPlan?`Sin alta: ${missing.length} ${missing.length===1?"caravana":"caravanas"}.`:reason}</div>}
+   {!done&&reason&&<div className="csv-dialog-warning">{reason}</div>}
    {!done&&!file.error&&missing.length>0&&onRegisterTags&&<button type="button" className="secondary-button csv-register-tags" disabled={busy}
      onClick={()=>onRegisterTags(file)}>Dar de alta caravanas</button>}
    {!done&&reason&&<details><summary>{missing.length ? "Ver caravanas faltantes" : "Ver qué falta resolver"}</summary>{missing.length>0?<ul>{missing.map(row=><li key={row.eid}>{row.tag||"Sin número"} · {row.eid}</li>)}</ul>:file.rows.filter(row=>row.result!=="coincidencia").map(row=><p key={row.row}>{row.tag||row.eid}: {row.detail}</p>)}</details>}
   </article>
  })}
- {busy?<p className="csv-dialog-status" role="status">{progress||"Guardando sesiones…"}</p>:ready.length>0?<p className="csv-dialog-status">Se {ready.length===1?"guardará 1 archivo":"guardarán "+ready.length+" archivos"}{files.length>ready.length?". Los demás no se importarán":""}.</p>:saved===files.length?<p role="status">Todos los archivos están guardados.</p>:<p>No hay archivos listos para guardar.</p>}
+ {batchReport && !busy && <p className="csv-dialog-status" role="status">
+   {batchReport.saved} guardados · {batchReport.alreadyImported} ya importados · {batchReport.failed} con error
+   {batchReport.pending > 0 && ` · ${batchReport.pending} sin procesar`}
+ </p>}
+ {!busy && Boolean(batchReport?.failed) && ready.length > 0 &&
+   <button className="text-button" type="button" onClick={onReview}>Volver a revisar los archivos con error</button>}
+ {busy?<p className="csv-dialog-status" role="status">{progress||"Guardando sesiones…"}</p>:ready.length>0?<p className="csv-dialog-status">Se {ready.length===1?"guardará 1 archivo":"guardarán "+ready.length+" archivos"}{omitted>0?` · ${omitted} sin guardar`:""}.</p>:saved===files.length?<p role="status">Todos los archivos están guardados.</p>:<p>No hay archivos listos para guardar.</p>}
  </div>
- <footer><button className="secondary-button" disabled={busy} onClick={onCancel}>{saved?"Cerrar":destinationLabel?"Cambiar destino":"Cancelar"}</button>{!busy&&ready.length===0&&saved<files.length&&<button className="secondary-button" onClick={onReview}>Revisar nuevamente</button>}{canConfirm&&ready.length>0&&<button className="primary-button" disabled={busy} onClick={requestConfirmation}>{busy?"Guardando…":"Confirmar y guardar"}</button>}</footer>
+ <footer><button className="secondary-button" disabled={busy} onClick={onCancel}>{saved?"Cerrar":canChangeDestination?"Cambiar destino":"Cancelar"}</button>{!busy&&ready.length===0&&saved<files.length&&<button className="secondary-button" onClick={onReview}>Revisar nuevamente</button>}{canConfirm&&ready.length>0&&<button className="primary-button" disabled={busy} onClick={requestConfirmation}>{busy?"Guardando…":"Confirmar y guardar"}</button>}</footer>
  {finalCheck&&<PartialImportConfirmation count={ready.length} omitted={omitted} onBack={()=>setFinalCheck(false)} onConfirm={()=>{setFinalCheck(false);onConfirm()}}/>}
  </dialog>
 }

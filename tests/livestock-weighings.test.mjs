@@ -1,6 +1,6 @@
 import test from "node:test"
 import assert from "node:assert/strict"
-import { summarizeWeighings } from "../src/features/farms/livestock-weighings.ts"
+import { recordedWeight, summarizeWeighings, weightGainForPeriod } from "../src/features/farms/livestock-weighings.ts"
 
 test("compares the same animals on the two latest days and reports sample coverage", () => {
   const summary = summarizeWeighings(new Set(["a", "b", "c"]), [
@@ -25,4 +25,34 @@ test("does not infer daily gain when there is no comparable previous weight", ()
   assert.equal(summary?.gain, null)
   assert.equal(summary?.paired, 0)
   assert.equal(summarizeWeighings(new Set(), []), null)
+})
+
+test("counts gains and losses across staggered weighings and excludes unmatched animals", () => {
+  const rows = [
+    { animalId: "a", date: "2026-10-13", kg: 200 },
+    { animalId: "a", date: "2026-10-13", kg: 100 },
+    { animalId: "a", date: "2026-11-26", kg: 216 },
+    { animalId: "b", date: "2026-10-14", kg: 300 },
+    { animalId: "b", date: "2026-11-26", kg: 296 },
+    { animalId: "c", date: "2026-11-26", kg: 290 },
+    { animalId: "a", date: "2026-12-01", kg: 500 },
+  ]
+  const { series, ...total } = weightGainForPeriod(rows, "2026-10-13", "2026-11-26")
+  assert.deepEqual(total, { total: 12, compared: 2, average: 6 })
+  assert.deepEqual(series, [
+    { date: "2026-10-13", total: 0, compared: 0, weighed: 1, averageWeight: 200 },
+    { date: "2026-10-14", total: 0, compared: 0, weighed: 1, averageWeight: 300 },
+    { date: "2026-11-26", total: 12, compared: 2, weighed: 3, averageWeight: 802 / 3 },
+  ])
+  const later = weightGainForPeriod(rows, "2026-10-14", "2026-11-26")
+  assert.equal(later.total, -4)
+  assert.equal(later.compared, 1)
+  assert.equal(later.average, -4)
+})
+
+test("reads Gallagher live weights without substituting the daily gain column", () => {
+  assert.equal(recordedWeight({ "Peso vivo (kg)": "284,5" }), 284.5)
+  assert.equal(recordedWeight({ "Live Weight (kg)": "284.5" }), 284.5)
+  assert.equal(recordedWeight({ "Ganancia diaria promedio (kg/d)": "0,55" }), null)
+  assert.equal(recordedWeight({ "Peso vivo (kg)": "-2" }), null)
 })

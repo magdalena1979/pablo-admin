@@ -12,6 +12,18 @@ export const csvSessionTypes = {
 export type CsvSessionType = keyof typeof csvSessionTypes
 export interface CsvActivity { code: string; name: string }
 
+export function knownCsvDestination(files: CsvFileReview[]) {
+  const rows = files.flatMap(file => file.rows)
+  const owner = rows[0]?.registration
+  if (!owner?.clientId || !owner.farmId || !owner.renspaId || files.some(file => file.error) ||
+    rows.some(row => row.result !== "coincidencia" || row.registration?.clientId !== owner.clientId ||
+      row.registration?.farmId !== owner.farmId || row.registration?.renspaId !== owner.renspaId)) return null
+  return {
+    target: { clientId: owner.clientId, farmId: owner.farmId, renspaId: owner.renspaId },
+    label: [owner.client, owner.farm, `RENSPA ${owner.renspa}`].join(" · "),
+  }
+}
+
 export function csvOnlyMales(review: CsvFileReview) {
   return review.rows.length > 0 && review.rows.every(row => (row.registration?.sex || row.sex) === "macho")
 }

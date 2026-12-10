@@ -1,6 +1,6 @@
 import test from "node:test"
 import assert from "node:assert/strict"
-import { csvConfirmationBlocker, csvConfirmationPayload, csvDestinationBlocker, suggestedCsvSessionType, gallagherSessionTitle } from "../src/features/livestock/csv-confirmation.ts"
+import { csvConfirmationBlocker, csvConfirmationPayload, csvDestinationBlocker, suggestedCsvSessionType, gallagherSessionTitle, knownCsvDestination } from "../src/features/livestock/csv-confirmation.ts"
 
 function review() {
   return { file:{id:"local-id",name:"TOROS 2.csv",size:500},hash:"a".repeat(64),headers:["ID electrónico","Número de etiqueta","Fecha","Time","Notas","TONO"],
@@ -131,4 +131,18 @@ test("Sanidad requires a plan link for each destination farm", () => {
   file.healthLinks["farm-b"] = [{ itemId: "plan-b", allAnimals: false }]
   assert.equal(csvConfirmationBlocker(file), "")
   assert.equal(gallagherSessionTitle("Sanidad · CSV", "sanidad", ["Sanidad", "Sangrado"]), "Sanidad + Sangrado · CSV")
+})
+
+test("shared CSV files skip destination selection only when all readings agree", () => {
+  const first = review()
+  const second = review()
+  assert.deepEqual(knownCsvDestination([first, second]).target, {
+    clientId: "client-a", farmId: "farm-a", renspaId: "renspa-a",
+  })
+  second.rows[0].registration.renspaId = "renspa-b"
+  assert.equal(knownCsvDestination([first, second]), null)
+  second.rows[0].registration.renspaId = "renspa-a"
+  second.rows[0].result = "sin_alta"
+  assert.equal(knownCsvDestination([first, second]), null)
+  assert.equal(knownCsvDestination([]), null)
 })

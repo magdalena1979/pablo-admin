@@ -1,3 +1,4 @@
+import { recordedWeight } from "@/features/farms/livestock-weighings"
 import type { HealthPlanAnimal } from "@/features/farms/health-plan-animal-groups"
 import { supabase } from "@/lib/supabase"
 import { clientsService } from "@/services/clients.service"
@@ -80,4 +81,15 @@ export async function reviewGallagherCsv(files: File[], signal: AbortSignal, pro
       error: file.error || destinationError, empty: file.empty,
       confirmation: destinationError ? undefined : confirmed[file.hash], rows, knownGroups }
   })
+}
+
+export function csvWeightPreview(file: CsvFileReview) {
+  return file.rows.flatMap(row => {
+    const weight = recordedWeight(file.rawRows[row.row - 2])
+    return weight === null ? [] : [{ row, weight }]
+  })
+}
+
+export function defaultCsvActivities(file: CsvFileReview): CsvActivity[] {
+  return csvWeightPreview(file).length ? [{ code: "pesaje", name: "Pesaje" }] : []
 }

@@ -3,9 +3,9 @@ import { ArrowLeft, FileUp, Plus } from "lucide-react"
 import { Link, useLocation, useOutletContext } from "react-router-dom"
 import type { MobileCsvImport } from "@/components/layout/AppShell"
 import { PageHeader } from "@/components/ui/Presentation"
-import { reviewGallagherCsv, type CsvFileReview } from "@/services/gallagher-csv-preview.service"
+import { defaultCsvActivities, reviewGallagherCsv, type CsvFileReview } from "@/services/gallagher-csv-preview.service"
 import { confirmGallagherCsv, type CsvConfirmationResult } from "@/services/gallagher-csv-confirm.service"
-import { csvConfirmationBlocker, eligibleCsvBatch, type CsvDestination, type CsvActivity, type CsvHealthLink } from "./csv-confirmation"
+import { csvConfirmationBlocker, eligibleCsvBatch, knownCsvDestination, type CsvDestination, type CsvActivity, type CsvHealthLink } from "./csv-confirmation"
 import { runCsvBatch, type CsvBatchReport } from "./csv-batch"
 import { CsvImportDialog } from "./CsvImportDialog"
 import { CsvReviewProgressDialog } from "./CsvReviewProgressDialog"
@@ -61,6 +61,9 @@ export function CsvImportPanel({ onConfirmed, pageTitle, sharedCsvId, sharedCata
   const [reviewedDestination, setReviewedDestination] = useState<CsvDestination>()
   const [reviewedLabel, setReviewedLabel] = useState("")
   const [sharedComplete, setSharedComplete] = useState(false)
+  const [choosingSharedDestination, setChoosingSharedDestination] = useState(false)
+  const [sharedFilesCount, setSharedFilesCount] = useState(0)
+  const sharedFiles = useRef<File[]>([])
   const shareRequest = useRef<AbortController | null>(null)
   const [emptyNotice, setEmptyNotice] = useState<{names:string[];hasOtherFiles:boolean}|null>(null)
   const input = useRef<HTMLInputElement>(null)
@@ -71,26 +74,31 @@ export function CsvImportPanel({ onConfirmed, pageTitle, sharedCsvId, sharedCata
     ? (Object.hasOwn(shareErrors, sharedCsvId) ? shareErrors[sharedCsvId] : shareErrors["recepcion-fallida"])
     : ""
 
-  async function reviewSharedCsv(target: CsvDestination, label: string) {
+  async function reviewSharedCsv(target?: CsvDestination, label = "") {
     if (!sharedCsvId || shareRequest.current || request.current || saving.current) return
     const controller = new AbortController()
     shareRequest.current = controller
     setReadingShare(true)
     setError("")
     try {
-      const response = await fetch(`/gallagher-share/${encodeURIComponent(sharedCsvId)}`, {
-        cache: "no-store", signal: controller.signal,
-      })
-      if (response.status === 404) throw new Error("El archivo compartido ya no está disponible. Volvé a compartirlo desde WhatsApp.")
-      if (!response.ok || !response.headers.get("content-type")?.startsWith("multipart/form-data")) {
-        throw new Error("No pudimos abrir el archivo compartido. Volvé a compartirlo o usá Importar CSV.")
+      if (!sharedFiles.current.length) {
+        const response = await fetch(`/gallagher-share/${encodeURIComponent(sharedCsvId)}`, {
+          cache: "no-store", signal: controller.signal,
+        })
+        if (response.status === 404) throw new Error("El archivo compartido ya no está disponible. Volvé a compartirlo desde WhatsApp.")
+        if (!response.ok || !response.headers.get("content-type")?.startsWith("multipart/form-data")) {
+          throw new Error("No pudimos abrir el archivo compartido. Volvé a compartirlo o usá Importar CSV.")
+        }
+        const files = (await response.formData()).getAll("csv").filter((value): value is File => value instanceof File)
+        if (!files.length) throw new Error("No encontramos archivos CSV en el contenido compartido.")
+        if (controller.signal.aborted) return
+        sharedFiles.current = files
+        setSharedFilesCount(files.length)
       }
-      const files = (await response.formData()).getAll("csv").filter((value): value is File => value instanceof File)
-      if (!files.length) throw new Error("No encontramos archivos CSV en el contenido compartido.")
       if (!controller.signal.aborted) {
         setReviewedDestination(target)
         setReviewedLabel(label)
-        await review(files, target)
+        await review(sharedFiles.current, target, !target)
       }
     } catch (cause) {
       if (!controller.signal.aborted) setError(cause instanceof Error ? cause.message : shareErrors["recepcion-fallida"])
@@ -100,7 +108,7 @@ export function CsvImportPanel({ onConfirmed, pageTitle, sharedCsvId, sharedCata
       setCancellingReview(false)
     }
   }
-  async function review(files: File[], target = reviewedDestination ?? destination) {
+  async function review(files: File[], target = reviewedDestination ?? destination, detectDestination = false) {
     if (request.current || saving.current || !files.length) return
     const controller = new AbortController(); request.current = controller
     sourceFiles.current=files
@@ -108,14 +116,23 @@ export function CsvImportPanel({ onConfirmed, pageTitle, sharedCsvId, sharedCata
     try {
       const checked = await reviewGallagherCsv(files, controller.signal, setProgress, target)
       if (controller.signal.aborted) return
+      if (detectDestination) {
+        const detected = knownCsvDestination(checked)
+        if (!detected) {
+          setChoosingSharedDestination(true)
+          return
+        }
+        setReviewedDestination(detected.target)
+        setReviewedLabel(detected.label)
+      }
       const empty = checked.filter(file => file.empty && !file.error)
       const next = checked.filter(file => !file.empty || Boolean(file.error)).map(file => ({
-        ...file, confirmedGroups: confirmedGroups.current.get(file.hash), activities: sessionTypes.current.get(file.hash) ?? [], healthLinks: healthLinks.current.get(file.hash),
+        ...file, confirmedGroups: confirmedGroups.current.get(file.hash), activities: sessionTypes.current.get(file.hash) ?? defaultCsvActivities(file), healthLinks: healthLinks.current.get(file.hash),
       }))
       if (empty.length) {
         setEmptyNotice({names:empty.map(file=>file.file.name),hasOtherFiles:next.length>0})
       }
-      sourceFiles.current = files.filter(file => next.some(item => item.file.name === file.name))
+      sourceFiles.current = files.filter((_, index) => !checked[index]?.empty || Boolean(checked[index]?.error))
       if (!next.length) { setReviews(null); return }
       const existing=Object.fromEntries(next.filter(file=>file.confirmation).map(file=>[file.hash,file.confirmation!]))
       setConfirmed(current=>({...current,...existing}))
@@ -124,6 +141,13 @@ export function CsvImportPanel({ onConfirmed, pageTitle, sharedCsvId, sharedCata
       if (!controller.signal.aborted) setError(cause && typeof cause === "object" && "message" in cause ? String(cause.message) : "No pudimos revisar los CSV.")
     } finally { if (request.current === controller) { request.current = null; setBusy(false); setProgress(""); setCancellingReview(false) } }
   }
+  const startSharedReview = useEffectEvent(() => { void reviewSharedCsv() })
+  useEffect(() => {
+    if (!hasSharedCsv) return
+    const timer = window.setTimeout(() => startSharedReview(), 0)
+    return () => window.clearTimeout(timer)
+  }, [hasSharedCsv, sharedCsvId])
+
   const reviewMobileFiles = useEffectEvent((files: File[]) => {
     mobileCsv?.clearMobileCsvImport()
     void review(files)
@@ -165,18 +189,34 @@ export function CsvImportPanel({ onConfirmed, pageTitle, sharedCsvId, sharedCata
     saving.current=true;stopRequested.current=false
     setConfirming(true);setError("");setBatchReport(null);setStopping(false)
     try{
+      const savedGroups = new Map<string, string>()
       const report=await runCsvBatch(eligible,{
-        confirm:confirmGallagherCsv,
+        confirm:file => confirmGallagherCsv({
+          ...file, confirmedGroups: Object.fromEntries(Object.entries(file.confirmedGroups ?? {})
+            .filter(([key, group]) => savedGroups.get(key) !== group)),
+        }),
         progress:(file,index,total)=>{setProcessingId(file.file.id);setFileId(file.file.id);setBatchProgress(`Guardando ${index} de ${total}: ${file.file.name}`)},
-        success:rememberSuccess,failure:rememberFailure,shouldStop:()=>stopRequested.current,
+        success:(file,result) => {
+          rememberSuccess(file,result)
+          if (!result.already_imported) {
+            for (const [key, group] of Object.entries(file.confirmedGroups ?? {})) savedGroups.set(key, group)
+            for (const [hash, groups] of confirmedGroups.current) {
+              confirmedGroups.current.set(hash, Object.fromEntries(Object.entries(groups)
+                .filter(([key, group]) => savedGroups.get(key) !== group)))
+            }
+            setReviews(current => current?.map(item => {
+              const knownGroups = { ...item.knownGroups }
+              for (const [key, group] of savedGroups) {
+                const known = knownGroups[key]
+                knownGroups[key] = { category: known?.category ?? null, herd: known?.herd ?? null, confirmedGroup: group }
+              }
+              return { ...item, knownGroups, confirmedGroups: confirmedGroups.current.get(item.hash) }
+            }) ?? null)
+          }
+        },failure:rememberFailure,shouldStop:()=>stopRequested.current,
       })
       setBatchReport(report)
       if(report.saved||report.alreadyImported)onConfirmed?.()
-      const allDone = reviews?.every(file => !file.error && (confirmed[file.hash] || eligible.some(item => item.hash === file.hash)))
-      if(!report.failed&&!report.pending&&!report.stopped&&allDone){
-        if (hasSharedCsv) setSharedComplete(true)
-        setReviews(null);setFileId("");setError("");setBatchReport(null);sourceFiles.current=[]
-      }
     }finally{saving.current=false;setConfirming(false);setProcessingId("");setBatchProgress("");setStopping(false)}
   }
 
@@ -236,10 +276,14 @@ export function CsvImportPanel({ onConfirmed, pageTitle, sharedCsvId, sharedCata
       <h2 role="status">Importación completada</h2>
       <Link className="primary-button" to="/hacienda" replace>Ver sesiones de Gallagher</Link>
     </div> : <div className="panel csv-shared-intake">
-      <h2>¿A qué cliente corresponde el CSV?</h2>
+      <h2>{sharedFilesCount ? `${sharedFilesCount} ${sharedFilesCount === 1 ? "archivo recibido" : "archivos recibidos"}` : "Archivos compartidos"}</h2>
+      {choosingSharedDestination && <>
       <p>Elegí el destino. Después podrás revisar los datos antes de confirmar la importación.</p>
       <SharedCsvDestination catalog={sharedCatalog} value={sharedSelection} onChange={setSharedSelection}
         onContinue={(target, label) => void reviewSharedCsv(target, label)} busy={busy || confirming || readingShare}/>
+      </>}
+      {!choosingSharedDestination && !reviews && error &&
+        <button className="secondary-button" type="button" disabled={busy || readingShare} onClick={() => void reviewSharedCsv()}>Reintentar recepción</button>}
     </div>)}
     {shareError && <div className="form-error" role="alert">{shareError}</div>}
     {(busy || readingShare) && <CsvReviewProgressDialog
@@ -252,6 +296,12 @@ export function CsvImportPanel({ onConfirmed, pageTitle, sharedCsvId, sharedCata
       onRegistered={() => {
         setRegisteringTags(null)
         void review(sourceFiles.current)
-      }}/> : reviews&&!emptyNotice&&<CsvImportDialog destinationLabel={reviewedLabel} onConfirmedGroupChange={changeConfirmedGroup} onHealthLinkChange={changeHealthLink} onSessionTypeChange={changeSessionType} files={reviews} confirmed={confirmed} errors={fileErrors} busy={confirming} progress={batchProgress} canConfirm={profile?.role==="super_admin"} onConfirm={()=>void confirmBatch()} onReview={()=>void review(sourceFiles.current)} onRegisterTags={profile?.role==="super_admin" ? setRegisteringTags : undefined} onCancel={()=>{if(saving.current)return;setReviews(null);setFileId("");setError("");setBatchReport(null);sourceFiles.current=[];sessionTypes.current.clear();healthLinks.current.clear();confirmedGroups.current.clear()}}/>}
+      }}/> : reviews&&!emptyNotice&&<CsvImportDialog destinationLabel={reviewedLabel || destinationLabel} batchReport={batchReport} canChangeDestination={hasSharedCsv} onConfirmedGroupChange={changeConfirmedGroup} onHealthLinkChange={changeHealthLink} onSessionTypeChange={changeSessionType} files={reviews} confirmed={confirmed} errors={fileErrors} busy={confirming} progress={batchProgress} canConfirm={profile?.role==="super_admin"} onConfirm={()=>void confirmBatch()} onReview={()=>void review(sourceFiles.current)} onRegisterTags={profile?.role==="super_admin" ? setRegisteringTags : undefined} onCancel={()=>{if(saving.current)return;
+        if (hasSharedCsv) {
+          const allSaved = reviews.every(file => Boolean(confirmed[file.hash] || file.confirmation))
+          setSharedComplete(allSaved)
+          setChoosingSharedDestination(!allSaved)
+        }
+        setReviews(null);setFileId("");setError("");setBatchReport(null);sourceFiles.current=[];sessionTypes.current.clear();healthLinks.current.clear();confirmedGroups.current.clear()}}/>}
   </section>
 }

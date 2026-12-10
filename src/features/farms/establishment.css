@@ -258,6 +258,18 @@
   margin-block: 10px 16px;
 }
 
+.hacienda-section-views {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+#root .hacienda-section-views a[aria-current] {
+  background: var(--ui-primary-soft);
+  border-color: var(--ui-primary);
+  color: var(--ui-primary);
+}
+
 .hacienda-view-filters {
   flex: 1;
   justify-content: flex-end;

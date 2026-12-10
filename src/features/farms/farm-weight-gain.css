@@ -1,0 +1,55 @@
+#root .farm-weight-gain { margin-bottom: 16px; padding: clamp(12px, 2vw, 20px); }
+.farm-weight-gain-print-name { display: none; }
+
+.farm-weight-gain-dates,
+.farm-weight-gain-values {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 24px;
+  margin-block: 10px;
+}
+
+.farm-weight-gain-dates label { min-width: 0; flex: 0 1 180px; }
+.farm-weight-gain-values dt { color: var(--ui-text-secondary); }
+.farm-weight-gain-values dd { margin: 4px 0 0; font-size: 1.35rem; font-weight: 650; }
+.farm-weight-gain-values { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(155px, 100%), 1fr)); gap: 8px; }
+.farm-weight-gain-values > div {
+  padding: 10px 12px;
+  border-radius: var(--ui-radius-sm);
+  background: var(--ui-surface-muted);
+}
+.farm-weight-gain-chart { margin: 14px 0 0; }
+.farm-weight-gain-chart figcaption { font-weight: 600; }
+
+@media print {
+  @page farm-weight-gain { size: A4 portrait; margin: 15mm; }
+
+  #root .app-frame:has(.farm-weight-gain) > :not(.main),
+  #root .main:has(.farm-weight-gain) > :not(.establishment-page),
+  #root .establishment-page:has(.farm-weight-gain) > :not(.farm-weight-gain),
+  #root .farm-weight-gain .farm-weight-gain-control { display: none !important; }
+
+  #root .app-frame:has(.farm-weight-gain),
+  #root .main:has(.farm-weight-gain),
+  #root .establishment-page:has(.farm-weight-gain) {
+    display: block;
+    margin: 0;
+    padding: 0 !important;
+    min-height: 0;
+    background: white;
+  }
+
+  #root .farm-weight-gain {
+    page: farm-weight-gain;
+    margin: 0;
+    padding: 0;
+    border: none;
+    box-shadow: none;
+    background: white;
+    color: black;
+  }
+
+  .farm-weight-gain .farm-weight-gain-print-name { display: block; }
+  .farm-weight-gain-chart { break-inside: avoid; }
+  .farm-weight-gain-chart .recharts-tooltip-wrapper { display: none; }
+}

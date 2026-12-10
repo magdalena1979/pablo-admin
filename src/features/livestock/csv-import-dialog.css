@@ -111,6 +111,14 @@ dialog.csv-partial-confirm{position:fixed;inset:0;margin:auto;width:min(460px,ca
   color: var(--ui-text-secondary);
 }
 
+.csv-weighing-preview {
+  margin-block: 8px;
+  padding: 8px 10px;
+  border-radius: var(--ui-radius-sm);
+  background: var(--ui-primary-soft);
+}
+
+.csv-dialog-file .csv-weighing-preview p { margin-top: 4px; }
 
 .csv-session-type legend {
   margin-bottom: 4px;

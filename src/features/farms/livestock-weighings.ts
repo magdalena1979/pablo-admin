@@ -1,5 +1,43 @@
 export interface Weighing { animalId: string; date: string; kg: number }
 
+export function recordedWeight(raw: Record<string, unknown> | undefined) {
+  const entry = Object.entries(raw ?? {}).find(([name]) =>
+    ["peso vivo (kg)", "live weight (kg)"].includes(name.trim().toLowerCase()))
+  const value = entry?.[1]
+  if (typeof value !== "number" && typeof value !== "string") return null
+  const text = String(value).trim()
+  if (!/^\d+(?:[.,]\d+)?$/.test(text)) return null
+  const kg = Number(text.replace(",", "."))
+  return Number.isFinite(kg) && kg > 0 ? kg : null
+}
+
+export function weightGainForPeriod(weighings: Weighing[], from: string, to: string) {
+  const byDay = new Map<string, Map<string, number>>()
+  for (const { animalId, date, kg } of weighings) {
+    if (date < from || date > to) continue
+    const weights = byDay.get(date) ?? new Map<string, number>()
+    if (!weights.has(animalId)) weights.set(animalId, kg)
+    byDay.set(date, weights)
+  }
+  const previous = new Map<string, number>()
+  const comparedAnimals = new Set<string>()
+  let total = 0
+  const series = [...byDay].sort(([a], [b]) => a.localeCompare(b)).map(([date, weights]) => {
+    for (const [animalId, kg] of weights) {
+      const prior = previous.get(animalId)
+      if (prior !== undefined) {
+        total += kg - prior
+        comparedAnimals.add(animalId)
+      }
+      previous.set(animalId, kg)
+    }
+    const weightSum = [...weights.values()].reduce((sum, kg) => sum + kg, 0)
+    return { date, total, compared: comparedAnimals.size, weighed: weights.size, averageWeight: weightSum / weights.size }
+  })
+  const compared = comparedAnimals.size
+  return { total, compared, average: compared ? total / compared : null, series }
+}
+
 export function summarizeWeighings(ids: ReadonlySet<string>, weighings: Weighing[]) {
   const byDay = new Map<string, Map<string, number>>()
   for (const { animalId, date, kg } of weighings) {

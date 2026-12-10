@@ -2,7 +2,7 @@ import { AppSelect } from "@/components/ui/AppSelect"
 import { RequestTimeoutError, withRequestTimeout } from "@/lib/request-timeout"
 import { Pencil, Plus, Upload } from "lucide-react"
 import { AddButton, PageHeader, Badge } from "@/components/ui/Presentation"
-import { Component, useEffect, useRef, useState, type ReactNode } from "react"
+import { Component, lazy, Suspense, useEffect, useRef, useState, type ReactNode } from "react"
 import { Link, useParams, useSearchParams } from "react-router-dom"
 import { clientsService, type ClientRecord } from "@/services/clients.service"
 import { establishmentPageSize, livestockRegistryService, type AnimalRow, type OverviewAnimal } from "@/services/livestock-registry.service"
@@ -20,10 +20,11 @@ import { CriaHealth } from "./CriaHealth"
 import { GallagherPlanReview } from "./GallagherPlanReview"
 import { LivestockOverview } from "./LivestockOverview"
 import { LivestockProfilePanel } from "./LivestockProfilePanel"
-import { EstablishmentLotsHome } from "./EstablishmentLotsHome"
 import { EstablishmentLandDetails } from "./EstablishmentLandDetails"
-import { establishmentTab, isLaArmonia } from "./establishment-home"
+import { establishmentTab } from "./establishment-home"
 import "./establishment.css"
+
+const FarmWeightGain = lazy(() => import("./FarmWeightGain").then(module => ({ default: module.FarmWeightGain })))
 
 type Session = { id:string; title:string; session_date:string; session_type:string; gallagher_activity_names?:string[]; source:string; status:string }
 function one<T>(value:T | T[] | null | undefined):T | undefined { return Array.isArray(value) ? value[0] : value ?? undefined }
@@ -154,11 +155,12 @@ function EstablishmentContent({ id }: { id: string }) {
   const [selected, setSelected] = useState<AnimalRow | null>(null)
   const isHacienda = tab === "hacienda"
   const isHome = tab === "inicio"
+  const individualView = isHacienda && (params.get("vista") === "animales" || params.get("tab") === "animales")
   const [healthVisited, setHealthVisited] = useState(false)
   const [healthRevision, setHealthRevision] = useState(0)
   useEffect(() => { if (tab === "sanidad") setHealthVisited(true) }, [tab])
   const [keepOverview, setKeepOverview] = useState(false)
-  const showOverview = !!farm?.livestockProfile.primary && tab === "hacienda"
+  const showOverview = !!farm?.livestockProfile.primary && isHacienda && !individualView
   useEffect(() => { if (showOverview) setKeepOverview(true) }, [showOverview])
   const mountOverview = (showOverview || keepOverview) && !!farm?.livestockProfile.primary
   const hasGrowthOverview = mountOverview && !!farm?.livestockProfile.activities.some(activity => activity !== "cria")
@@ -181,7 +183,7 @@ function EstablishmentContent({ id }: { id: string }) {
     setOverview(null)
     retryOverview(value => value + 1)
   }
-  const showAnimals = !!farm && isHome
+  const showAnimals = !!farm && individualView
   const pageKey = JSON.stringify([renspaId, search, page, pageRequest])
   const animalPage = loadedPage?.key === pageKey ? loadedPage.data : null
   useEffect(() => {
@@ -217,10 +219,11 @@ function EstablishmentContent({ id }: { id: string }) {
     <Link to="/clientes">Volver a clientes</Link>
     <LoadError message={owner.error || "No encontramos este establecimiento."} retry={owner.retry}/>
   </section>
-  const farmUrl = (nextTab: string) => {
+  const farmUrl = (nextTab: string, view?: string) => {
     const next = new URLSearchParams(params)
     next.delete("vista")
     next.set("tab", nextTab)
+    if (view) next.set("vista", view)
     return `?${next}`
   }
   const worksParams = new URLSearchParams({ tab: "trabajos" })
@@ -235,23 +238,31 @@ function EstablishmentContent({ id }: { id: string }) {
     {(isHome || isHacienda) && <div className="compact-list-heading"><PageHeader title={isHome ? "Inicio" : "Hacienda"} actions={
       <Link className="primary-button" to={farmUrl("importar")}><Upload size={17}/>Importar archivos</Link>
     }/></div>}
-    {(isHome || (isHacienda && (farm.renspas.length > 1 || renspaId))) && <div className="hacienda-view-bar">
+    {isHome && farm.livestockProfile.activities.some(activity => activity === "recria" || activity === "terminacion") &&
+      <Suspense fallback={<p role="status">Cargando ganancia en kilos…</p>}>
+        <FarmWeightGain key={id} farmId={id} farmName={farm.name} clientName={client.legalName}/>
+      </Suspense>}
+    {isHacienda && <div className="hacienda-view-bar">
+      <nav aria-label="Vistas de Hacienda" className="hacienda-section-views">
+        <Link className="secondary-button" to={farmUrl("hacienda")} aria-current={!individualView ? "page" : undefined}>Resumen</Link>
+        <Link className="secondary-button" to={farmUrl("hacienda", "animales")} aria-current={individualView ? "page" : undefined}>Por caravana</Link>
+      </nav>
       <div className="hacienda-view-filters">
         {(farm.renspas.length > 1 || renspaId) && renspaFilter}
-        {isHome && <label className="search"><input type="search" aria-label="Buscar animales del establecimiento" placeholder="Caravana o EID" value={query} onChange={event => setQuery(event.target.value)}/></label>}
+        {individualView && <label className="search"><input type="search" aria-label="Buscar animales del establecimiento" placeholder="Caravana o EID" value={query} onChange={event => setQuery(event.target.value)}/></label>}
       </div>
     </div>}
     {mountOverview && <div hidden={!showOverview}><OverviewBoundary key={`${renspaId}:${overviewAttempt}`} fallback={
       <div className="data-error" role="alert">No pudimos mostrar el resumen de Hacienda.
         <button className="secondary-button" type="button" onClick={reloadOverview}>Reintentar</button>
-        <Link className="secondary-button" to={farmUrl("inicio")}>Ver animales</Link>
+        <Link className="secondary-button" to={farmUrl("hacienda", "animales")}>Ver por caravana</Link>
       </div>
     }>
       <LivestockOverview farmId={id} renspaId={renspaId} profile={farm.livestockProfile} rows={currentOverview?.rows ?? null}
         animalsError={currentOverview?.error ?? ""} onRetryAnimals={reloadOverview}
         worksUrl={`?${worksParams}`}/>
     </OverviewBoundary></div>}
-    {isHacienda && !showOverview && <section className="panel data-panel">
+    {isHacienda && !individualView && !showOverview && <section className="panel data-panel">
       <p>Configurá la actividad ganadera para ver el resumen de Hacienda.</p>
       <Link className="secondary-button" to={farmUrl("datos")}>Ver datos del establecimiento</Link>
     </section>}
@@ -267,7 +278,6 @@ function EstablishmentContent({ id }: { id: string }) {
           onClick={() => setPage(value => value + 1)}>Siguiente</button>
       </nav>}
     </>}
-    {isHome && isLaArmonia(farm) && <EstablishmentLotsHome farmId={id}/>}
     {tab === "sanidad" && (farm.renspas.length > 1 || renspaId) &&
       <div className="toolbar compact-list-filters">{renspaFilter}</div>}
     {(tab === "sanidad" || healthVisited) && <div hidden={tab !== "sanidad"} className="establishment-health-view">

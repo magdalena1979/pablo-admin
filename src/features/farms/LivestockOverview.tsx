@@ -3,7 +3,7 @@ import { CriaOverview } from "./CriaOverview"
 import { FarmActivityHistory } from "./FarmActivityHistory"
 import { AppSelect } from "@/components/ui/AppSelect"
 import { withRequestTimeout } from "@/lib/request-timeout"
-import { supabase } from "@/lib/supabase"
+import { loadWeighings } from "./livestock-weighings.service"
 import type { OverviewAnimal } from "@/services/livestock-registry.service"
 import { formatLivestockDate } from "./livestock-date"
 import { livestockActivityLabels, type LivestockActivity, type LivestockProfile } from "./livestock-profile"
@@ -11,27 +11,6 @@ import { livestockActivityLabels, type LivestockActivity, type LivestockProfile 
 import { summarizeWeighings, type Weighing } from "./livestock-weighings"
 
 const number = new Intl.NumberFormat("es-AR", { maximumFractionDigits: 2 })
-const localDate = new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Argentina/Buenos_Aires" })
-
-async function loadWeighings(farmId: string, signal: AbortSignal) {
-  if (!supabase) throw new Error("Supabase no está configurado.")
-  const weighings: Weighing[] = []
-  for (let offset = 0; ; offset += 1000) {
-    const { data, error } = await supabase.from("animal_events")
-      .select("animal_id,event_date,metadata").eq("farm_id", farmId).eq("event_type", "pesaje")
-      .is("voided_at", null).order("event_date", { ascending: false }).order("id").range(offset, offset + 999).abortSignal(signal)
-    if (error) throw error
-    for (const row of data ?? []) {
-      const kg = Number(row.metadata?.weight_kg)
-      const date = new Date(row.event_date)
-      if (Number.isFinite(kg) && kg > 0 && Number.isFinite(date.getTime())) {
-        weighings.push({ animalId: row.animal_id, date: localDate.format(date), kg })
-      }
-    }
-    if ((data?.length ?? 0) < 1000) return weighings
-  }
-}
-
 export function LivestockOverview({ farmId, renspaId, profile, rows, animalsError, onRetryAnimals, worksUrl }: {
   farmId: string
   renspaId: string

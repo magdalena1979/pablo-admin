@@ -2,7 +2,7 @@ const establishmentTabs = ["inicio", "hacienda", "sanidad", "trabajos", "caravan
 
 export function establishmentTab(params: URLSearchParams) {
   const tab = params.get("tab")
-  if (tab === "animales" || (tab === "hacienda" && params.get("vista") === "animales")) return "inicio"
+  if (tab === "animales" || (!tab && params.get("vista") === "animales")) return "hacienda"
   return establishmentTabs.find(value => value === tab) ?? "inicio"
 }
 
