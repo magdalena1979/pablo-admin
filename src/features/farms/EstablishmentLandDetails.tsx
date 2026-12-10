@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react"
-import { FileText, Upload } from "lucide-react"
+import { FileText, Pencil, Upload } from "lucide-react"
 import { AddButton } from "@/components/ui/Presentation"
 import { operationsService, type FarmLot } from "@/services/operations.service"
 import { canEditFarmDetails, findFarmPlan, saveFarmLot, uploadFarmPlan } from "./farm-details.service"
@@ -93,21 +93,24 @@ export function EstablishmentLandDetails({ farmId }: { farmId: string }) {
         <button type="submit" className="primary-button" disabled={saving}>{saving ? "Guardando…" : "Guardar lote"}</button>
       </div>
     </form>}
-    {lots ? <div className="table-wrap"><table className="data-table" aria-label="Lotes del establecimiento">
-      <thead><tr><th scope="col">Lote</th><th scope="col">Superficie (ha)</th>{canEdit && <th scope="col">Acción</th>}</tr></thead>
-      <tbody>
-        {lots.map(lot => <tr key={lot.id}><th scope="row">{lot.name}</th><td>{lot.hectares === null ? "Pendiente" : area.format(lot.hectares)}</td>
-          {canEdit && <td><button type="button" className="table-action" disabled={saving} aria-label={`Editar ${lot.name}`}
-            onClick={() => { setLotError(""); setDraft({ ...lot, hectares: lot.hectares === null ? "" : String(lot.hectares) }) }}>Editar</button></td>}
-        </tr>)}
-        {!lots.length && <tr><td colSpan={canEdit ? 3 : 2}>Todavía no hay lotes cargados.</td></tr>}
-      </tbody>
-    </table></div> : !lotError && <p role="status">Cargando lotes…</p>}
+    {lots ? lots.length ? <ul className="establishment-lot-list" aria-label="Lotes del establecimiento">
+      {lots.map(lot => <li key={lot.id}>
+        <strong>{lot.name}</strong>
+        <span>{lot.hectares === null ? "Superficie pendiente" : `${area.format(lot.hectares)} ha`}</span>
+        {canEdit && <button type="button" className="icon-button establishment-lot-edit" disabled={saving}
+          aria-label={`Editar ${lot.name}`} title={`Editar ${lot.name}`}
+          onClick={() => { setLotError(""); setDraft({ ...lot, hectares: lot.hectares === null ? "" : String(lot.hectares) }) }}>
+          <Pencil size={17} aria-hidden="true"/>
+        </button>}
+      </li>)}
+    </ul> : <p className="establishment-details-note">Todavía no hay lotes cargados.</p> : !lotError && <p role="status">Cargando lotes…</p>}
     {lotError && <p role="alert">{lotError}</p>}
     <div className="establishment-plan-details">
-      <div className="establishment-details-header"><h2>Plano del campo</h2></div>
-      {plan === null && <p>Todavía no hay un plano cargado.</p>}
-      {plan === undefined && !planError && <p role="status">Consultando plano…</p>}
+      <div className="establishment-details-header establishment-plan-header">
+        <div><h2>Plano del campo</h2>
+          {plan === null && <p className="establishment-details-note">Sin PDF cargado</p>}
+          {plan === undefined && !planError && <p className="establishment-details-note" role="status">Consultando plano…</p>}
+        </div>
       <div className="establishment-land-actions">
         {plan && <a className="secondary-button" href={plan} target="_blank" rel="noopener noreferrer">
           <FileText size={17} aria-hidden="true"/>Ver PDF
@@ -116,6 +119,7 @@ export function EstablishmentLandDetails({ farmId }: { farmId: string }) {
           onClick={() => input.current?.click()}>
           <Upload size={17} aria-hidden="true"/>{uploading ? "Subiendo…" : plan ? "Reemplazar PDF" : "Subir PDF"}
         </button>}
+      </div>
       </div>
       <input ref={input} hidden type="file" accept=".pdf,application/pdf" onChange={event => {
         const file = event.currentTarget.files?.[0]

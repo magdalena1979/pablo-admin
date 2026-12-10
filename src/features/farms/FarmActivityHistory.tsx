@@ -51,13 +51,13 @@ export function FarmActivityHistory({ farmId, activity }: { farmId: string; acti
     <SectionHeading title={titles[activity]}/>
     {error ? <p role="alert">No pudimos cargar los registros.{" "}
       <button type="button" className="text-button" onClick={() => { setError(false); retry(value => value + 1) }}>Reintentar</button>
-    </p> : !records ? <p role="status">Cargando registros…</p> : <div className="table-wrap">
+    </p> : !records ? <p role="status">Cargando registros…</p> : !records.length
+      ? <p>Todavía no hay registros para esta actividad.</p> : <div className="table-wrap">
       <table className="data-table" aria-label={titles[activity]}>
         <thead><tr><th scope="col">Fecha</th><th scope="col">Evento</th><th scope="col">Animales</th></tr></thead>
         <tbody>{records.map(row => <tr key={row.id}>
           <td>{formatLivestockDate(row.date)}</td><td>{labels[row.event] ?? row.event}</td><td>{row.animals ?? "—"}</td>
-        </tr>)}
-        {!records.length && <tr><td colSpan={3}>Todavía no hay registros para esta actividad.</td></tr>}</tbody>
+        </tr>)}</tbody>
       </table>
     </div>}
   </section>

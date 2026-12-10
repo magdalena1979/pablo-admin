@@ -11,10 +11,10 @@ export function recordedWeight(raw: Record<string, unknown> | undefined) {
   return Number.isFinite(kg) && kg > 0 ? kg : null
 }
 
-export function weightGainForPeriod(weighings: Weighing[], from: string, to: string) {
+export function weightGainForPeriod(weighings: Weighing[], from?: string, to?: string) {
   const byDay = new Map<string, Map<string, number>>()
   for (const { animalId, date, kg } of weighings) {
-    if (date < from || date > to) continue
+    if ((from && date < from) || (to && date > to)) continue
     const weights = byDay.get(date) ?? new Map<string, number>()
     if (!weights.has(animalId)) weights.set(animalId, kg)
     byDay.set(date, weights)

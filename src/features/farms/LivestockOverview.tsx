@@ -8,7 +8,7 @@ import type { OverviewAnimal } from "@/services/livestock-registry.service"
 import { formatLivestockDate } from "./livestock-date"
 import { livestockActivityLabels, type LivestockActivity, type LivestockProfile } from "./livestock-profile"
 
-import { summarizeWeighings, type Weighing } from "./livestock-weighings"
+import { weightGainForPeriod, type Weighing } from "./livestock-weighings"
 
 const number = new Intl.NumberFormat("es-AR", { maximumFractionDigits: 2 })
 export function LivestockOverview({ farmId, renspaId, profile, rows, animalsError, onRetryAnimals, worksUrl }: {
@@ -51,32 +51,31 @@ export function LivestockOverview({ farmId, renspaId, profile, rows, animalsErro
         onChange={event => setChosen(profile.activities.find(item => item === event.target.value) ?? null)}>
         {profile.activities.map(item => <option key={item} value={item}>{livestockActivityLabels[item]}</option>)}
       </AppSelect></div>}
-    <h2>{activity && livestockActivityLabels[activity]}</h2>
+    {profile.activities.length <= 1 && <h2>{activity && livestockActivityLabels[activity]}</h2>}
     {!growth && <CriaOverview key={renspaId} farmId={farmId} renspaId={renspaId} worksUrl={worksUrl}/>}
     {rows && growth && loading && <p role="status">Cargando pesajes…</p>}
     {growth && error && <p role="alert">No se pudieron cargar los pesajes.</p>}
     {growth && (animalsError ? <div className="data-error" role="alert">
       {animalsError}<button type="button" className="secondary-button" onClick={onRetryAnimals}>Reintentar</button>
-    </div> : !rows ? <p role="status">Cargando rodeos…</p> : <div className="panel data-panel"><div className="table-wrap">
-      <table className="data-table">
+    </div> : !rows ? <p role="status">Cargando rodeos…</p> : <div className="panel data-panel livestock-group-summary"><div className="table-wrap">
+      <table className="data-table" aria-label="Resumen por rodeo">
         <thead><tr><th scope="col">{growth ? "Tropa / rodeo" : "Rodeo"}</th><th scope="col">Animales registrados</th>
-          {growth && <><th scope="col">Último pesaje</th><th scope="col">Ganancia diaria (kg/día)</th></>}
+          <th scope="col">Último pesaje</th><th scope="col">Ganancia por animal</th>
         </tr></thead>
         <tbody>
           {[...groups].map(([name, animals]) => {
-            const weights = growth && name !== null && !loading && !error
-              ? summarizeWeighings(new Set(animals.map(animal => animal.id)), weighings) : null
+            const ids = new Set(animals.map(animal => animal.id))
+            const weights = !loading && !error ? weightGainForPeriod(weighings.filter(row => ids.has(row.animalId))) : null
+            const latest = weights?.series.at(-1)
             return <tr key={name === null ? "unassigned" : "herd-" + name}>
-              <td>{name ?? "Sin rodeo asignado"}</td><td>{animals.length}</td>
-              {growth && <>
-                <td>{weights ? <>{number.format(weights.average)} kg · {formatLivestockDate(weights.date)}<br/>
-                  <small>{weights.weighed} de {animals.length} pesados</small></> : "—"}</td>
-                <td>{weights && weights.previousDate && weights.gain !== null ? <>{number.format(weights.gain)}<br/>
-                  <small>{weights.paired} de {animals.length} con dos pesajes · {formatLivestockDate(weights.previousDate)} al {formatLivestockDate(weights.date)}</small></> : "—"}</td>
-              </>}
+              <td className="livestock-group-name">{name ?? "Sin rodeo asignado"}</td><td data-label="Animales registrados">{animals.length}</td>
+              <td data-label="Último pesaje">{latest ? <>{number.format(latest.averageWeight)} kg · {formatLivestockDate(latest.date)}<br/>
+                <small>{latest.weighed} de {animals.length} pesados</small></> : "—"}</td>
+              <td data-label="Ganancia por animal">{weights && weights.average !== null ? <>{number.format(weights.average)} kg<br/>
+                <small>{weights.compared} de {animals.length} con dos o más pesadas</small></> : "—"}</td>
             </tr>
           })}
-          {!groups.size && <tr><td colSpan={growth ? 4 : 2}>Todavía no hay animales registrados para esta selección.</td></tr>}
+          {!groups.size && <tr><td colSpan={4}>Todavía no hay animales registrados para esta selección.</td></tr>}
         </tbody>
       </table>
     </div></div>)}

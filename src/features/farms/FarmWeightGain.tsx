@@ -27,8 +27,6 @@ function weightDistribution(weighings: Weighing[], date: string) {
 
 export function FarmWeightGain({ farmId, farmName, clientName }: { farmId: string; farmName: string; clientName: string }) {
   const [weighings, setWeighings] = useState<Weighing[]>()
-  const [from, setFrom] = useState("")
-  const [to, setTo] = useState("")
   const [error, setError] = useState(false)
   const [attempt, retry] = useState(0)
 
@@ -41,39 +39,41 @@ export function FarmWeightGain({ farmId, farmName, clientName }: { farmId: strin
   }, [farmId, attempt])
 
   const dates = [...new Set(weighings?.map(row => row.date))].sort()
-  const start = from || dates[0] || ""
-  const end = to || dates[dates.length - 1] || ""
-  const validPeriod = Boolean(start && end && start <= end)
-  const gain = validPeriod && weighings ? weightGainForPeriod(weighings, start, end) : null
+  const start = dates[0]
+  const end = dates.at(-1)
+  const gain = start && end && weighings ? weightGainForPeriod(weighings, start, end) : null
   const latest = gain?.series.at(-1)
 
   return <section className="panel data-panel farm-weight-gain" aria-labelledby="farm-weight-gain-title">
-    <div className="establishment-details-header">
-      <h2 id="farm-weight-gain-title">Ganancia en kilos</h2>
-      {latest && <button className="secondary-button farm-weight-gain-control" type="button" onClick={() => window.print()}>
-        <Download size={17} aria-hidden="true"/>Exportar PDF
+    <div className="establishment-details-header farm-weight-gain-header">
+      <div>
+        <h2 id="farm-weight-gain-title">Ganancia en kilos</h2>
+        {latest && <p>{start === end ? formatLivestockDate(end) : `${formatLivestockDate(start)} al ${formatLivestockDate(end)}`}</p>}
+      </div>
+      {latest && <button className="secondary-button farm-weight-gain-control" type="button" aria-label="Exportar PDF" onClick={() => window.print()}>
+        <Download size={17} aria-hidden="true"/>PDF
       </button>}
     </div>
     <p className="farm-weight-gain-print-name">{farmName} · {clientName}</p>
     {error ? <p role="alert">No pudimos consultar los pesajes.{" "}
       <button type="button" className="text-button" onClick={() => { setError(false); retry(value => value + 1) }}>Reintentar</button>
-    </p> : !weighings ? <p role="status">Cargando pesajes…</p> : !dates.length ? <p>Todavía no hay pesajes vinculados en el establecimiento.</p> : <>
-      <div className="farm-weight-gain-dates farm-weight-gain-control">
-        <label className="form-field">Desde<input type="date" value={start} max={end} onChange={event => setFrom(event.target.value)}/></label>
-        <label className="form-field">Hasta<input type="date" value={end} min={start} onChange={event => setTo(event.target.value)}/></label>
-      </div>
-      {!validPeriod ? <p role="alert">La fecha inicial debe ser anterior o igual a la fecha final.</p>
-        : !latest || !gain ? <p>No hay pesajes en este período.</p> : <>
-            <p className="farm-weight-gain-print-name">{formatLivestockDate(start)} al {formatLivestockDate(end)}</p>
+    </p> : !weighings ? <p role="status">Cargando pesajes…</p> : !latest || !gain ? <p>Todavía no hay pesajes vinculados en el establecimiento.</p> : <>
             <dl className="farm-weight-gain-values">
-              <div><dt>Último peso promedio</dt><dd>{kg.format(latest.averageWeight)} kg</dd></div>
-              <div><dt>Animales pesados el {formatLivestockDate(latest.date)}</dt><dd>{latest.weighed}</dd></div>
-              <div><dt>Ganancia neta del grupo</dt><dd>{gain.compared ? `${kg.format(gain.total)} kg` : "Pendiente"}</dd></div>
-              <div><dt>Ganancia promedio por animal</dt><dd>{gain.average === null ? "Pendiente" : `${kg.format(gain.average)} kg`}</dd></div>
+              {gain.average !== null ? <>
+                <div><dt>Ganancia neta</dt><dd>{kg.format(gain.total)} kg</dd></div>
+                <div><dt>Ganancia por animal</dt><dd>{kg.format(gain.average)} kg</dd></div>
+              </> : <>
+                <div><dt>Peso promedio</dt><dd>{kg.format(latest.averageWeight)} kg</dd></div>
+                <div><dt>Animales pesados</dt><dd>{latest.weighed}</dd></div>
+              </>}
             </dl>
+            {gain.compared > 0 && <p className="farm-weight-gain-coverage">
+              <span><strong>{latest.weighed}</strong> en la última pesada</span>
+              <span><strong>{gain.compared}</strong> con dos o más pesadas</span>
+            </p>}
             {gain.compared > 0 ? <><figure className="farm-weight-gain-chart">
-              <figcaption>Ganancia neta acumulada (kg)</figcaption>
-              <ResponsiveContainer width="100%" height={240}>
+            <figcaption>Evolución de la ganancia neta (kg)</figcaption>
+              <ResponsiveContainer width="100%" height={208}>
                 <LineChart data={gain.series.map(point => ({ ...point, time: Date.parse(point.date) }))}
                   margin={{ top: 10, right: 16, bottom: 0, left: 4 }}>
                   <CartesianGrid vertical={false} stroke="var(--ui-border)"/>
@@ -86,12 +86,12 @@ export function FarmWeightGain({ farmId, farmName, clientName }: { farmId: strin
                   <ReferenceLine y={0} stroke="var(--ui-text-secondary)"/>
                   <Tooltip formatter={value => `${kg.format(Number(value))} kg`}
                     labelFormatter={value => formatLivestockDate(new Date(Number(value)).toISOString())}/>
-                  <Line type="stepAfter" dataKey="total" name="Ganancia neta" stroke="var(--ui-primary)"
+                  <Line type="linear" dataKey="total" name="Ganancia neta" stroke="var(--ui-primary)"
                     strokeWidth={2.5} dot={{ r: 3 }} isAnimationActive={false}/>
                 </LineChart>
               </ResponsiveContainer>
             </figure>
-            <p>{gain.compared} {gain.compared === 1 ? "animal comparado" : "animales comparados"} · Primera y última pesada disponible de cada animal en el período.</p>
+            <p className="farm-weight-gain-note">Se compara la primera y la última pesada de cada animal.</p>
             </> : <>
               <figure className="farm-weight-gain-chart">
                 <figcaption>Animales por rango de peso · {formatLivestockDate(latest.date)}</figcaption>
@@ -108,7 +108,6 @@ export function FarmWeightGain({ farmId, farmName, clientName }: { farmId: strin
               </figure>
               <p>Rangos de peso en kg. La ganancia se calcula cuando hay una segunda pesada comparable.</p>
             </>}
-          </>}
     </>}
   </section>
 }

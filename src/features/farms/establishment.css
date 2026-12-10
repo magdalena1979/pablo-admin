@@ -103,13 +103,49 @@
 }
 
 .establishment-registry-list > li + li { border-top: 1px solid var(--ui-border); }
-.establishment-registry-list strong { overflow-wrap: anywhere; }
+.establishment-registry-number { overflow-wrap: anywhere; }
+.establishment-details-header .establishment-registry-number { display: block; margin-top: 2px; }
+.establishment-details .establishment-registry-codes { display: flex; flex-wrap: wrap; }
+.establishment-details > section > .establishment-registry-codes { margin-top: 6px; }
+.establishment-details-note { margin: 4px 0 0; color: var(--ui-text-secondary); font-size: 13px; }
+
+.establishment-lot-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.establishment-lot-list > li {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  gap: 8px;
+  padding-block: 2px;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+
+.establishment-lot-list > li + li { border-top: 1px solid var(--ui-border); }
+.establishment-lot-list > li > strong { flex: 1; min-width: 0; }
+.establishment-lot-list > li > span { color: var(--ui-text-secondary); text-align: end; }
+
+#root .establishment-lot-edit {
+  display: grid;
+  place-items: center;
+  flex: 0 0 44px;
+  min-height: 44px;
+  padding: 0;
+  color: var(--ui-primary);
+}
 
 .establishment-plan-details {
-  margin-top: 16px;
-  padding-top: 12px;
+  margin-top: 8px;
+  padding-top: 8px;
   border-top: 1px solid var(--ui-border);
 }
+
+.establishment-plan-header { flex-wrap: wrap; }
+.establishment-plan-header .establishment-land-actions { margin-top: 0; }
 
 .establishment-land-actions {
   display: flex;
@@ -133,6 +169,12 @@
 }
 
 @media (max-width: 760px) {
+  #root .establishment-details > section { padding: 8px 12px; }
+  .establishment-identity .establishment-details-header { align-items: flex-start; }
+  .establishment-identity .establishment-details-header > div { min-width: 0; flex: 1; }
+  #root .establishment-identity h2 { font-size: 19px; }
+  .establishment-identity dl { margin-top: 4px; gap: 4px 12px; }
+  .establishment-details .livestock-profile-tags { margin: 0 0 4px; }
   #root .establishment-details .establishment-details-action {
     flex: 0 0 44px;
     width: 44px;
@@ -188,6 +230,45 @@
   }
 
   .establishment-works-list p { margin: 3px 0 0; color: var(--ui-text-secondary); }
+  .establishment-works-list .establishment-work-mobile-action {
+    flex-wrap: wrap;
+    margin: 4px 0 0;
+  }
+  .establishment-work-mobile-action .gallagher-plan-row-actions { margin-inline-start: auto; }
+
+  #root .livestock-group-summary .table-wrap { overflow: visible; }
+  #root .livestock-group-summary .data-table { display: block; min-width: 0; }
+  #root .livestock-group-summary .data-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  #root .livestock-group-summary .data-table tbody { display: grid; }
+  #root .livestock-group-summary .data-table tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    padding: 12px;
+  }
+  #root .livestock-group-summary .data-table td {
+    display: block;
+    border: 0;
+    padding: 0;
+    min-width: 0;
+    white-space: normal;
+  }
+  #root .livestock-group-summary .data-table td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    color: var(--ui-text-secondary);
+    font-size: 12px;
+  }
+  .livestock-group-summary .livestock-group-name,
+  .livestock-group-summary [colspan] { grid-column: 1 / -1; }
+  .livestock-group-summary .livestock-group-name { font-weight: 650; }
+  .livestock-overview .livestock-recent-works { margin-top: 10px; }
   #root .establishment-hacienda .establishment-animals .animal-overview-cards {
     grid-template-columns: none;
     grid-auto-flow: column;

@@ -230,6 +230,8 @@ function EstablishmentContent({ id }: { id: string }) {
   if (renspaId) worksParams.set("renspa", renspaId)
   const isCaravanas = tab === "caravanas"
   const isData = tab === "datos"
+  const visibleRenspas = farm.renspas.filter(row => !renspaId || row.id === renspaId)
+  const singleRenspa = visibleRenspas.length === 1 ? visibleRenspas[0] : undefined
   const renspaFilter = <AppSelect aria-label="Filtrar por RENSPA" value={renspaId} onChange={event => { setPage(1); change({ renspa: event.target.value }) }}>
     <option value="">Todos los RENSPA</option>
     {farm.renspas.map(row => <option key={row.id} value={row.id}>{row.number}</option>)}
@@ -304,17 +306,19 @@ function EstablishmentContent({ id }: { id: string }) {
       <div className="panel establishment-details">
       <section className="establishment-identity" aria-label="Información del establecimiento">
         <header className="establishment-details-header">
-          <h2>{farm.name}</h2>
+          <div>
+            <h2>{farm.name}</h2>
+            <dl>
+              <div><dt>Cliente</dt><dd>{client.legalName}</dd></div>
+              <div><dt>Ubicación</dt><dd>{[farm.address, farm.locality, farm.province].filter(Boolean).join(" · ") || "Sin completar"}</dd></div>
+            </dl>
+          </div>
           {profile?.role === "super_admin" && <Link className="secondary-button establishment-details-action"
             aria-label="Editar ficha del cliente" title="Editar ficha del cliente"
             to={`/clientes?${new URLSearchParams({ cliente: client.id, campo: id, accion: "editar", renspa: renspaId })}`}>
             <Pencil size={17} aria-hidden="true"/><span>Editar ficha del cliente</span>
           </Link>}
         </header>
-        <dl>
-          <div><dt>Cliente</dt><dd>{client.legalName}</dd></div>
-          <div><dt>Ubicación</dt><dd>{[farm.address, farm.locality, farm.province].filter(Boolean).join(" · ") || "Sin completar"}</dd></div>
-        </dl>
       </section>
       <LivestockProfilePanel key={id} farmId={id} profile={farm.livestockProfile} canEdit={profile?.role === "super_admin"}
         onSaved={livestockProfile => owner.setData(previous => previous && ({
@@ -323,20 +327,24 @@ function EstablishmentContent({ id }: { id: string }) {
         }))}/>
       <section aria-label="Registros sanitarios">
         <header className="establishment-details-header">
-          <h2>RENSPA</h2>
+          <div>
+            <h2>RENSPA</h2>
+            {singleRenspa && <strong className="establishment-registry-number">{singleRenspa.number}</strong>}
+          </div>
           {profile?.role === "super_admin" && <Link className="secondary-button ui-add-button" aria-label="Agregar RENSPA" title="Agregar RENSPA"
             to={`/clientes?${new URLSearchParams({ cliente: client.id, campo: id, accion: "renspa", renspa: renspaId })}`}>
             <Plus size={20} aria-hidden="true"/><span className="ui-add-label">Agregar RENSPA</span>
           </Link>}
         </header>
-        {farm.renspas.some(row => !renspaId || row.id === renspaId)
-          ? <ul className="establishment-registry-list" aria-label="RENSPA del establecimiento">
-            {farm.renspas.filter(row => !renspaId || row.id === renspaId).map(row => <li key={row.id}>
-              <strong>{row.number}</strong>
-              <dl><div><dt>CUIG</dt><dd>{row.cuig || "—"}</dd></div><div><dt>CV</dt><dd>{row.cv || "—"}</dd></div></dl>
+        {visibleRenspas.length === 0 && <p className="establishment-details-note">No hay RENSPA para mostrar.</p>}
+        {singleRenspa
+          ? <RegistryCodes cuig={singleRenspa.cuig} cv={singleRenspa.cv}/>
+          : visibleRenspas.length > 0 && <ul className="establishment-registry-list" aria-label="RENSPA del establecimiento">
+            {visibleRenspas.map(row => <li key={row.id}>
+              <strong className="establishment-registry-number">{row.number}</strong>
+              <RegistryCodes cuig={row.cuig} cv={row.cv}/>
             </li>)}
-          </ul>
-          : <p>No hay RENSPA para mostrar.</p>}
+          </ul>}
       </section>
       <EstablishmentLandDetails key={id} farmId={id}/>
       </div>
@@ -347,6 +355,14 @@ function EstablishmentContent({ id }: { id: string }) {
       retryPage(value => value + 1)
     }}/>}
   </section>
+}
+
+function RegistryCodes({ cuig, cv }: { cuig?: string | null; cv?: string | null }) {
+  if (!cuig && !cv) return null
+  return <dl className="establishment-registry-codes">
+    {cuig && <div><dt>CUIG</dt><dd>{cuig}</dd></div>}
+    {cv && <div><dt>CV</dt><dd>{cv}</dd></div>}
+  </dl>
 }
 
 function EstablishmentWorks({ farm, renspaId, renspaFilter, onPlanLinked }: {
@@ -524,9 +540,11 @@ function EstablishmentWorks({ farm, renspaId, renspaFilter, onPlanLinked }: {
         return <li className="panel" key={row.id}>
         <div>{row.dateLabel} · {row.source}{badge(row.status)}</div>
         <strong>{row.title}</strong>
-        {details.renspa !== "—" && <p>RENSPA {details.renspa}</p>}
-        {details.animals !== "—" && <p>{details.animals} animales vinculados</p>}
-        {rowAction(row)}
+        {farm.renspas.length > 1 && details.renspa !== "—" && <p>RENSPA {details.renspa}</p>}
+        <div className="establishment-work-mobile-action">
+          {details.animals !== "—" && <p>{details.animals} animales vinculados</p>}
+          {rowAction(row)}
+        </div>
       </li>
       })}
       {!rows.length && <li className="panel">No hay trabajos para mostrar.</li>}
