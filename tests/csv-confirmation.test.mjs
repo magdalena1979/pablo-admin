@@ -52,6 +52,19 @@ test("multiple owners are transmitted intact for server-side session separation"
   assert.equal(payload.p_rows[1].expectedSex,"hembra")
 })
 
+test("requires a configured productive activity for each mixed establishment", () => {
+  const file = review()
+  file.rows[0].registration.activities = ["cria", "recria"]
+  assert.match(csvConfirmationBlocker(file), /actividad productiva/)
+  file.sessionLocations = { "farm-a": { herdId: null, lotId: null, activity: "terminacion" } }
+  assert.match(csvConfirmationBlocker(file), /actividad productiva/)
+  file.sessionLocations["farm-a"].activity = "recria"
+  assert.equal(csvConfirmationBlocker(file), "")
+  file.rows[0].registration.activities = ["cria"]
+  delete file.sessionLocations
+  assert.equal(csvConfirmationBlocker(file), "")
+})
+
 test("scoped import checks ownership without reassigning or dropping rows", () => {
   const { rows } = review()
   const before = structuredClone(rows)

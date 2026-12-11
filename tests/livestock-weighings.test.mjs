@@ -37,17 +37,25 @@ test("counts gains and losses across staggered weighings and excludes unmatched 
     { animalId: "c", date: "2026-11-26", kg: 290 },
     { animalId: "a", date: "2026-12-01", kg: 500 },
   ]
-  const { series, ...total } = weightGainForPeriod(rows, "2026-10-13", "2026-11-26")
-  assert.deepEqual(total, { total: 12, compared: 2, average: 6 })
+  const { series, comparisons, ...total } = weightGainForPeriod(rows, "2026-10-13", "2026-11-26")
+  assert.deepEqual(total, { total: 12, compared: 2, average: 6, dailyAverage: (16 / 44 - 4 / 43) / 2 })
+  assert.deepEqual(comparisons.map(({ animalId, difference, days }) => [animalId, difference, days]), [
+    ["a", 16, 44], ["b", -4, 43],
+  ])
   assert.deepEqual(series, [
-    { date: "2026-10-13", total: 0, compared: 0, weighed: 1, averageWeight: 200 },
-    { date: "2026-10-14", total: 0, compared: 0, weighed: 1, averageWeight: 300 },
-    { date: "2026-11-26", total: 12, compared: 2, weighed: 3, averageWeight: 802 / 3 },
+    { date: "2026-10-13", total: 0, compared: 0, weighed: 1, averageWeight: 200, individualWeights: [200] },
+    { date: "2026-10-14", total: 0, compared: 0, weighed: 1, averageWeight: 300, individualWeights: [300] },
+    { date: "2026-11-26", total: 12, compared: 2, weighed: 3, averageWeight: 802 / 3, individualWeights: [216, 296, 290] },
   ])
   const later = weightGainForPeriod(rows, "2026-10-14", "2026-11-26")
   assert.equal(later.total, -4)
   assert.equal(later.compared, 1)
   assert.equal(later.average, -4)
+  assert.equal(later.dailyAverage, -4 / 43)
+  const sameDay = weightGainForPeriod(rows, "2026-10-13", "2026-10-13")
+  assert.equal(sameDay.dailyAverage, null)
+  assert.equal(sameDay.series[0].weighed, 1)
+  assert.equal(weightGainForPeriod(rows, "2026-11-01", "2026-11-24").dailyAverage, null)
 })
 
 test("reads Gallagher live weights without substituting the daily gain column", () => {

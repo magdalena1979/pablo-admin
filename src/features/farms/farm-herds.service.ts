@@ -1,6 +1,7 @@
 import { supabase } from "@/lib/supabase"
+import type { LivestockActivity } from "./livestock-profile"
 
-export type HerdLocation = { herdId: string | null; lotId: string | null }
+export type HerdLocation = { herdId: string | null; lotId: string | null; activity?: LivestockActivity }
 export type HerdChoice = { id: string; farm_id: string; name: string; lot_id: string | null }
 export type LotChoice = { id: string; farm_id: string; name: string; active: boolean }
 

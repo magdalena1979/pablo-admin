@@ -7,6 +7,8 @@ interface TactoSession {
   title: string
   session_date: string
   session_type: string
+  productive_activity: import("./livestock-profile").LivestockActivity | null
+  herd_id: string | null
   herds: { name: string } | { name: string }[] | null
 }
 
@@ -20,7 +22,7 @@ export async function findTactos(farmId: string, renspaId: string, signal: Abort
     ? ",registry_match:ear_tag_session_links!inner(ear_tags!inner(ear_tag_ranges!inner(ear_tag_receipts!inner())))"
     : ""
   let query = db().from("livestock_work_sessions")
-    .select("id,title,session_date,session_type,herds(name)" + registry)
+    .select("id,title,session_date,session_type,productive_activity,herd_id,herds(name)" + registry)
     .eq("farm_id", farmId).eq("status", "confirmada").ilike("session_type", "tacto")
   if (renspaId) query = query.eq("registry_match.ear_tags.ear_tag_ranges.ear_tag_receipts.renspa_id", renspaId)
   query = query.order("session_date", { ascending: false }).order("id")

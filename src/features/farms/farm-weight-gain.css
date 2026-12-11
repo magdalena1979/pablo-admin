@@ -1,5 +1,17 @@
 #root .page.establishment-page > .panel.farm-weight-gain { margin-bottom: 16px; padding: clamp(12px, 2vw, 20px); }
 .farm-weight-gain-print-name { display: none; }
+.farm-weight-gain-filters { display: flex; flex-wrap: wrap; align-items: end; gap: 8px 12px; margin-block: 12px; }
+.farm-weight-gain-filters > .form-field { flex: 1 1 11rem; min-width: 0; }
+.farm-weight-gain-dates { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); flex: 1 1 17rem; gap: 8px; min-width: 0; }
+.farm-weight-gain-dates input { width: 100%; min-width: 0; }
+.farm-weight-gain-tooltip {
+  padding: 8px 12px;
+  background: var(--ui-surface);
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-sm);
+  color: var(--ui-text);
+  font-size: 13px;
+}
 
 .farm-weight-gain-header p,
 .farm-weight-gain-note,

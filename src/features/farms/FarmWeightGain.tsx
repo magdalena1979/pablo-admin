@@ -1,32 +1,21 @@
 import { useEffect, useState } from "react"
 import { Download } from "lucide-react"
-import { Bar, BarChart, CartesianGrid, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts"
+import { WeightHistoryChart } from "./WeightHistoryChart"
+import { AppSelect } from "@/components/ui/AppSelect"
 import { withRequestTimeout } from "@/lib/request-timeout"
 import { formatLivestockDate } from "./livestock-date"
-import { weightGainForPeriod, type Weighing } from "./livestock-weighings"
-import { loadWeighings } from "./livestock-weighings.service"
+import { weightGainForPeriod } from "./livestock-weighings"
+import { loadWeighings, type FarmWeighing } from "./livestock-weighings.service"
 import "./farm-weight-gain.css"
 
 const kg = new Intl.NumberFormat("es-AR", { maximumFractionDigits: 1 })
-const shortDate = new Intl.DateTimeFormat("es-AR", { day: "2-digit", month: "2-digit", timeZone: "UTC" })
-
-function weightDistribution(weighings: Weighing[], date: string) {
-  const animals = new Set<string>()
-  const ranges = new Map<number, number>()
-  const interval = 50
-  for (const weighing of weighings) {
-    if (weighing.date !== date || animals.has(weighing.animalId)) continue
-    animals.add(weighing.animalId)
-    const band = Math.floor(weighing.kg / interval) * interval
-    ranges.set(band, (ranges.get(band) ?? 0) + 1)
-  }
-  return [...ranges].sort(([a], [b]) => a - b).map(([start, count]) => ({
-    range: `${start} a <${start + interval}`, animals: count,
-  }))
-}
+const dailyKg = new Intl.NumberFormat("es-AR", { minimumFractionDigits: 2, maximumFractionDigits: 3 })
 
 export function FarmWeightGain({ farmId, farmName, clientName }: { farmId: string; farmName: string; clientName: string }) {
-  const [weighings, setWeighings] = useState<Weighing[]>()
+  const [weighings, setWeighings] = useState<FarmWeighing[]>()
+  const [herdId, setHerdId] = useState("")
+  const [from, setFrom] = useState("")
+  const [to, setTo] = useState("")
   const [error, setError] = useState(false)
   const [attempt, retry] = useState(0)
 
@@ -38,11 +27,15 @@ export function FarmWeightGain({ farmId, farmName, clientName }: { farmId: strin
     return () => controller.abort()
   }, [farmId, attempt])
 
-  const dates = [...new Set(weighings?.map(row => row.date))].sort()
-  const start = dates[0]
-  const end = dates.at(-1)
-  const gain = start && end && weighings ? weightGainForPeriod(weighings, start, end) : null
+  const herds = [...new Map(weighings?.flatMap(row => row.herd ? [[row.herd.id, row.herd.name] as const] : []))]
+    .sort(([, a], [, b]) => a.localeCompare(b, "es-AR"))
+  const selectedHerdName = herdId === "unassigned" ? "Jornadas sin rodeo" : herds.find(([id]) => id === herdId)?.[1]
+  const visibleWeighings = weighings?.filter(row => !herdId || (row.herd?.id ?? "unassigned") === herdId)
+  const invalidPeriod = Boolean(from && to && from > to)
+  const gain = visibleWeighings && !invalidPeriod ? weightGainForPeriod(visibleWeighings, from, to) : null
   const latest = gain?.series.at(-1)
+  const start = from || gain?.series[0]?.date
+  const end = to || latest?.date
 
   return <section className="panel data-panel farm-weight-gain" aria-labelledby="farm-weight-gain-title">
     <div className="establishment-details-header farm-weight-gain-header">
@@ -54,10 +47,34 @@ export function FarmWeightGain({ farmId, farmName, clientName }: { farmId: strin
         <Download size={17} aria-hidden="true"/>PDF
       </button>}
     </div>
-    <p className="farm-weight-gain-print-name">{farmName} · {clientName}</p>
+    <p className="farm-weight-gain-print-name">{farmName} · {clientName}{selectedHerdName && ` · ${selectedHerdName}`}</p>
+    {!!weighings?.length && <div className="farm-weight-gain-filters farm-weight-gain-control" role="group" aria-label="Filtros de pesadas">
+      <label className="form-field">
+        Rodeo de la jornada
+        <AppSelect value={herdId} onChange={event => setHerdId(event.target.value)}>
+          <option value="">Todos los pesajes</option>
+          {herds.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+          {weighings.some(row => !row.herd) && <option value="unassigned">Jornadas sin rodeo</option>}
+        </AppSelect>
+      </label>
+      <div className="farm-weight-gain-dates">
+        <label className="form-field">Desde
+          <input type="date" value={from} max={to || undefined} aria-invalid={invalidPeriod}
+            onChange={event => setFrom(event.target.value)}/>
+        </label>
+        <label className="form-field">Hasta
+          <input type="date" value={to} min={from || undefined} aria-invalid={invalidPeriod}
+            onChange={event => setTo(event.target.value)}/>
+        </label>
+      </div>
+      {(from || to || herdId) && <button type="button" className="text-button"
+        onClick={() => { setFrom(""); setTo(""); setHerdId("") }}>Limpiar filtros</button>}
+    </div>}
     {error ? <p role="alert">No pudimos consultar los pesajes.{" "}
       <button type="button" className="text-button" onClick={() => { setError(false); retry(value => value + 1) }}>Reintentar</button>
-    </p> : !weighings ? <p role="status">Cargando pesajes…</p> : !latest || !gain ? <p>Todavía no hay pesajes vinculados en el establecimiento.</p> : <>
+    </p> : !weighings ? <p role="status">Cargando pesajes…</p>
+      : invalidPeriod ? <p role="alert">La fecha desde debe ser anterior o igual a la fecha hasta.</p>
+      : !latest || !gain ? <p role="status">{weighings.length ? "No hay pesadas para los filtros elegidos." : "Todavía no hay pesajes vinculados en el establecimiento."}</p> : <>
             <dl className="farm-weight-gain-values">
               {gain.average !== null ? <>
                 <div><dt>Ganancia neta</dt><dd>{kg.format(gain.total)} kg</dd></div>
@@ -66,48 +83,18 @@ export function FarmWeightGain({ farmId, farmName, clientName }: { farmId: strin
                 <div><dt>Peso promedio</dt><dd>{kg.format(latest.averageWeight)} kg</dd></div>
                 <div><dt>Animales pesados</dt><dd>{latest.weighed}</dd></div>
               </>}
+              <div><dt>Ganancia diaria por animal (GDP)</dt>
+                <dd>{gain.dailyAverage === null ? "Sin datos" : `${dailyKg.format(gain.dailyAverage)} kg/día`}</dd>
+              </div>
             </dl>
             {gain.compared > 0 && <p className="farm-weight-gain-coverage">
               <span><strong>{latest.weighed}</strong> en la última pesada</span>
-              <span><strong>{gain.compared}</strong> con dos o más pesadas</span>
+              <span><strong>{gain.compared}</strong> pesados en al menos dos fechas</span>
             </p>}
-            {gain.compared > 0 ? <><figure className="farm-weight-gain-chart">
-            <figcaption>Evolución de la ganancia neta (kg)</figcaption>
-              <ResponsiveContainer width="100%" height={208}>
-                <LineChart data={gain.series.map(point => ({ ...point, time: Date.parse(point.date) }))}
-                  margin={{ top: 10, right: 16, bottom: 0, left: 4 }}>
-                  <CartesianGrid vertical={false} stroke="var(--ui-border)"/>
-                  <XAxis type="number" dataKey="time" scale="time" domain={["dataMin", "dataMax"]}
-                    ticks={gain.series.length <= 8 ? gain.series.map(point => Date.parse(point.date)) : undefined}
-                    minTickGap={24} tickMargin={8} tick={{ fontSize: 12, fill: "var(--ui-text-secondary)" }}
-                    tickFormatter={value => shortDate.format(Number(value))}/>
-                  <YAxis width={56} tick={{ fontSize: 12, fill: "var(--ui-text-secondary)" }}
-                    tickFormatter={value => kg.format(Number(value))}/>
-                  <ReferenceLine y={0} stroke="var(--ui-text-secondary)"/>
-                  <Tooltip formatter={value => `${kg.format(Number(value))} kg`}
-                    labelFormatter={value => formatLivestockDate(new Date(Number(value)).toISOString())}/>
-                  <Line type="linear" dataKey="total" name="Ganancia neta" stroke="var(--ui-primary)"
-                    strokeWidth={2.5} dot={{ r: 3 }} isAnimationActive={false}/>
-                </LineChart>
-              </ResponsiveContainer>
-            </figure>
-            <p className="farm-weight-gain-note">Se compara la primera y la última pesada de cada animal.</p>
-            </> : <>
-              <figure className="farm-weight-gain-chart">
-                <figcaption>Animales por rango de peso · {formatLivestockDate(latest.date)}</figcaption>
-                <ResponsiveContainer width="100%" height={220}>
-                  <BarChart data={weightDistribution(weighings, latest.date)} margin={{ top: 10, right: 12, bottom: 0, left: 0 }}>
-                    <CartesianGrid vertical={false} stroke="var(--ui-border)"/>
-                    <XAxis dataKey="range" minTickGap={12} tickMargin={8}
-                      tick={{ fontSize: 11, fill: "var(--ui-text-secondary)" }}/>
-                    <YAxis width={42} allowDecimals={false} tick={{ fontSize: 12, fill: "var(--ui-text-secondary)" }}/>
-                    <Tooltip labelFormatter={label => `${label} kg`}/>
-                    <Bar dataKey="animals" name="Animales" fill="var(--ui-primary)" isAnimationActive={false}/>
-                  </BarChart>
-                </ResponsiveContainer>
-              </figure>
-              <p>Rangos de peso en kg. La ganancia se calcula cuando hay una segunda pesada comparable.</p>
-            </>}
+            <WeightHistoryChart series={gain.series}/>
+            <p className="farm-weight-gain-note">{gain.dailyAverage === null
+              ? "La GDP requiere pesar al mismo animal en dos fechas distintas."
+              : "La GDP promedia la ganancia diaria de cada animal entre su primera y última pesada del período."}</p>
     </>}
   </section>
 }

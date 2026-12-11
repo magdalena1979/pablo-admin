@@ -7,6 +7,7 @@ import { Tag, ArrowLeft, Trash2 } from "lucide-react"
 import { useAuth } from "@/app/providers/AuthProvider"
 import { clientsService, type ClientRecord } from "@/services/clients.service"
 import { earTagsService, type BagInput, type TagReceipt } from "@/services/ear-tags.service"
+import { listHerdLocations, type HerdChoice } from "@/features/farms/farm-herds.service"
 import { summarizeTagReceipts } from "./ear-tag-receipts"
 import { MAX_BAG_QUANTITY, lastEidFromQuantity, rangesFromQuantities, validateTagBag, type CheckedTagRange, type TagAllocation } from "./ear-tag-ranges"
 import "./ear-tags.css"
@@ -40,6 +41,11 @@ export function EarTagsPage({ farmId = "", clientId = "", renspaId = "", onRensp
   const [filterFarm, setFilterFarm] = useState("")
   const [filterRenspa, setFilterRenspa] = useState("")
   const [filterSex, setFilterSex] = useState("")
+  const [rangeId, setRangeId] = useState("")
+  const [herdId, setHerdId] = useState("")
+  const [rangeHerds, setRangeHerds] = useState<HerdChoice[]>()
+  const [rangeError, setRangeError] = useState("")
+  const [savingRange, setSavingRange] = useState(false)
   async function load() {
     setLoading(true); setLoadError("")
     try { const [nextClients, nextReceipts] = await Promise.all([clientsService.list(farmId || undefined), earTagsService.list()]); setClients(clientId ? nextClients.filter(row => row.id === clientId) : nextClients); setReceipts(nextReceipts) }
@@ -97,6 +103,34 @@ export function EarTagsPage({ farmId = "", clientId = "", renspaId = "", onRensp
       .filter(range => !filterSex || range.sex === filterSex)
       .map(range => ({ receipt, range, related }))
   })
+  const selectedRange = visible.find(({ range }) => range.id === rangeId)
+  const rangeFarm = selectedRange?.related?.farm.id
+  useEffect(() => {
+    if (!rangeFarm) return
+    const controller = new AbortController()
+    void listHerdLocations([rangeFarm], controller.signal)
+      .then(({ herds }) => { if (!controller.signal.aborted) setRangeHerds(herds) })
+      .catch(cause => { if (!controller.signal.aborted) setRangeError(message(cause)) })
+    return () => controller.abort()
+  }, [rangeFarm])
+
+  async function assignRange(event: FormEvent) {
+    event.preventDefault()
+    if (!selectedRange || savingRange) return
+    setSavingRange(true)
+    setRangeError("")
+    try {
+      await earTagsService.assignRange(rangeId, herdId || null, selectedRange.range.herdId)
+      setReceipts(current => current.map(receipt => receipt.id === selectedRange.receipt.id
+        ? { ...receipt, ranges: receipt.ranges.map(range => range.id === rangeId ? { ...range, herdId: herdId || null } : range) }
+        : receipt))
+      setSaved("Rodeo del rango guardado.")
+    } catch (cause) {
+      setRangeError(message(cause))
+    } finally {
+      setSavingRange(false)
+    }
+  }
   return <>
   {creating && <div hidden={showLots}><BagForm initialClientId={clientId} initialFarmId={farmId || (clientId && farms.length === 1 ? farms[0].id : "")} initialRenspaId={renspaId}
     clients={farmId ? clients.map(client => ({ ...client, farms: client.farms.filter(farm => farm.id === farmId) })).filter(client => client.farms.length) : clients}
@@ -141,6 +175,35 @@ export function EarTagsPage({ farmId = "", clientId = "", renspaId = "", onRensp
           <option value="hembra">Hembras</option>
         </AppSelect>
       </div>
+      {canReceive && visible.some(({ related }) => related) && <details className="panel data-panel">
+        <summary>Asociar rangos de EID a rodeos</summary>
+        <form className="form-grid" onSubmit={assignRange}>
+          <label className="form-field">Rango de caravanas
+            <AppSelect value={selectedRange ? rangeId : ""} disabled={savingRange} onChange={event => {
+              const next = visible.find(({ range }) => range.id === event.target.value)
+              if (rangeFarm !== next?.related?.farm.id) setRangeHerds(undefined)
+              setRangeId(event.target.value)
+              setHerdId(next?.range.herdId ?? "")
+              setRangeError("")
+              setSaved("")
+            }}>
+              <option value="">Elegí un rango</option>
+              {visible.flatMap(({ range, related }) => related ? [
+                <option key={range.id} value={range.id}>{related.farm.name} · {range.first} a {range.last}</option>,
+              ] : [])}
+            </AppSelect>
+          </label>
+          {selectedRange && <label className="form-field">Rodeo
+            <AppSelect value={herdId} disabled={savingRange || !rangeHerds} onChange={event => setHerdId(event.target.value)}>
+              <option value="">Sin rodeo</option>
+              {herdId && rangeHerds && !rangeHerds.some(herd => herd.id === herdId) && <option value={herdId}>Rodeo inactivo</option>}
+              {rangeHerds?.map(herd => <option value={herd.id} key={herd.id}>{herd.name}</option>)}
+            </AppSelect>
+          </label>}
+          {rangeError && <p role="alert">{rangeError}</p>}
+          {selectedRange && <button className="primary-button" disabled={savingRange || !rangeHerds || (herdId || null) === selectedRange.range.herdId}>Guardar asociación</button>}
+        </form>
+      </details>}
       <div className="panel data-panel tag-desktop-table">
         <div className="table-wrap">
           <table className="data-table" aria-label="Rangos de caravanas recibidas">

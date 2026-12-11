@@ -1,4 +1,5 @@
 import { listHerdLocations, type HerdLocation } from "@/features/farms/farm-herds.service"
+import { livestockActivityLabels, type LivestockActivity } from "@/features/farms/livestock-profile"
 import { useEffect, useRef, useState } from "react"
 import { healthPlanAnimalGroup, healthPlanGroupMatchesSex, suggestsOctoberInvernada } from "@/features/farms/health-plan-animal-groups"
 import { AppSelect } from "@/components/ui/AppSelect"
@@ -176,29 +177,45 @@ export function CsvImportDialog({files,confirmed,errors,busy,progress,canConfirm
      {suggestion !== "otro" && options.some(item => item.code === suggestion) &&
        <small>Por el nombre del archivo, se sugiere {csvSessionTypes[suggestion].toLowerCase()}.</small>}
    </fieldset></details>}
-   {!reason && !done && !file.confirmation && canConfirm && weights.length > 0 && owners.length > 0 &&
-     <details className="csv-health-links">
-       <summary>Rodeo y lote de la jornada</summary>
-       <p>Elegí dónde se hizo la pesada. El lote actual del rodeo se actualiza desde Hacienda al registrar un movimiento.</p>
+   {!file.error && !done && !file.confirmation && canConfirm && owners.length > 0 &&
+     <details className="csv-health-links" open>
+       <summary>Actividad productiva, rodeo y lote de la jornada</summary>
+       <p>Elegí el rodeo de esta jornada. La pertenencia de los animales se gestiona aparte.</p>
        {locationsError ? <p role="alert">{locationsError} <button type="button" className="text-button"
          onClick={() => retryLocations(value => value + 1)}>Reintentar</button></p>
          : !locations ? <p role="status">Cargando rodeos y lotes…</p>
          : [...new Map(owners.map(owner => [owner.farmId, owner])).values()].map(owner => {
            const location = file.sessionLocations?.[owner.farmId] ?? { herdId: null, lotId: null }
+           const farmHerds = locations.herds.filter(herd => herd.farm_id === owner.farmId)
+           const matches = file.herdMatches?.[owner.farmId] ?? []
+           const suggestedHerd = matches.length === 1 ? farmHerds.find(herd => herd.id === matches[0]) : undefined
            const updateLocation = (next: HerdLocation) => onSessionLocationsChange(file, {
              ...file.sessionLocations, [owner.farmId]: next,
            })
            return <div key={owner.farmId}>
              {owners.some(item => item.farmId !== owner.farmId) && <strong>{owner.farm}</strong>}
+             {owner.activities?.length === 1 && <p>Actividad productiva · {livestockActivityLabels[owner.activities[0]]}</p>}
+             {(owner.activities?.length ?? 0) > 1 && <label className="form-field">Actividad productiva
+               <AppSelect value={location.activity ?? ""} disabled={busy}
+                 onChange={event => updateLocation({ ...location, activity: (event.target.value || undefined) as LivestockActivity | undefined })}>
+                 <option value="">Elegí una actividad</option>
+                 {owner.activities?.map(activity => <option key={activity} value={activity}>{livestockActivityLabels[activity]}</option>)}
+               </AppSelect>
+             </label>}
+             {!location.herdId && suggestedHerd && <p>
+               Rodeo sugerido por los EID del CSV: <strong>{suggestedHerd.name}</strong>{" "}
+               <button className="secondary-button" type="button" disabled={busy}
+                 onClick={() => updateLocation({ ...location, herdId: suggestedHerd.id })}>Usar este rodeo</button>
+             </p>}
+             {matches.length > 1 && <p>Los EID coinciden con más de un rodeo. Elegí el rodeo de la jornada.</p>}
              <label className="form-field">Rodeo
                <AppSelect value={location.herdId ?? ""} disabled={busy}
                  onChange={event => updateLocation({ ...location, herdId: event.target.value || null })}>
                  <option value="">Sin rodeo</option>
-                 {locations.herds.filter(herd => herd.farm_id === owner.farmId)
-                   .map(herd => <option key={herd.id} value={herd.id}>{herd.name}</option>)}
+                 {farmHerds.map(herd => <option key={herd.id} value={herd.id}>{herd.name}</option>)}
                </AppSelect>
              </label>
-             <label className="form-field">Lote de la pesada
+             <label className="form-field">Lote de la jornada
                <AppSelect value={location.lotId ?? ""} disabled={busy}
                  onChange={event => updateLocation({ ...location, lotId: event.target.value || null })}>
                  <option value="">Sin lote</option>

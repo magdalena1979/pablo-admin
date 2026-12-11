@@ -25,7 +25,7 @@ import { FarmHerds } from "./FarmHerds"
 import { establishmentTab } from "./establishment-home"
 import "./establishment.css"
 
-const FarmWeightGain = lazy(() => import("./FarmWeightGain").then(module => ({ default: module.FarmWeightGain })))
+const ProductiveDashboards = lazy(() => import("./ProductiveDashboards").then(module => ({ default: module.ProductiveDashboards })))
 
 type Session = { id:string; title:string; session_date:string; session_type:string; gallagher_activity_names?:string[]; source:string; status:string; lot_name?:string }
 function one<T>(value:T | T[] | null | undefined):T | undefined { return Array.isArray(value) ? value[0] : value ?? undefined }
@@ -241,9 +241,10 @@ function EstablishmentContent({ id }: { id: string }) {
     {(isHome || isHacienda) && <div className="compact-list-heading"><PageHeader title={isHome ? "Inicio" : "Hacienda"} actions={
       <Link className="primary-button" to={farmUrl("importar")}><Upload size={17}/>Importar archivos</Link>
     }/></div>}
-    {isHome && farm.livestockProfile.activities.some(activity => activity === "recria" || activity === "terminacion") &&
-      <Suspense fallback={<p role="status">Cargando ganancia en kilos…</p>}>
-        <FarmWeightGain key={id} farmId={id} farmName={farm.name} clientName={client.legalName}/>
+    {isHome && farm.livestockProfile.activities.length > 0 &&
+      <Suspense fallback={<p role="status">Cargando tableros productivos…</p>}>
+        <ProductiveDashboards key={id} farmId={id} farmName={farm.name} profile={farm.livestockProfile}
+          worksUrl={farmUrl("trabajos")} animalsUrl={farmUrl("hacienda", "animales")}/>
       </Suspense>}
     {isHacienda && <div className="hacienda-view-bar">
       <nav aria-label="Vistas de Hacienda" className="hacienda-section-views">
@@ -561,7 +562,7 @@ function EstablishmentWorks({ farm, renspaId, renspaFilter, onPlanLinked }: {
       <button type="button" className="secondary-button" disabled={currentPage === pages} onClick={() => setWorkPage(currentPage + 1)}>Siguiente</button>
     </nav>}
     </>}
-    {planReview && <GallagherPlanReview farmId={farm.id} sessionId={planReview.id}
+    {planReview && <GallagherPlanReview farmId={farm.id} sessionId={planReview.id} activities={farm.livestockProfile.activities}
       title={gallagherSessionTitle(planReview.title, planReview.session_type, planReview.gallagher_activity_names)} onClose={() => setPlanReview(null)}
       onLinked={() => { onPlanLinked(); retrySessions(value => value + 1) }}/>}
     {sessionEdit && <dialog className="dialog-card compact-dialog" ref={typeDialog} aria-labelledby="gallagher-type-title"

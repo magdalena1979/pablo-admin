@@ -9,7 +9,7 @@ import { findConfirmedCsvs, type CsvConfirmationResult } from "./gallagher-csv-c
 import { csvDestinationBlocker, type CsvDestination, type CsvSessionType, type CsvHealthLink, type CsvActivity } from "@/features/livestock/csv-confirmation"
 
 export interface CsvFileInfo { id: string; name: string; size: number }
-export interface CsvFileReview { destination?: CsvDestination; sessionType?: CsvSessionType; activities?: CsvActivity[]; sessionLocations?: Record<string, import("@/features/farms/farm-herds.service").HerdLocation>; confirmedGroups?: Record<string, string>; knownGroups?: Record<string, HealthPlanAnimal>; healthLinks?: Record<string, CsvHealthLink[]>; file: CsvFileInfo; hash: string; headers: string[]; rawRows: Record<string,string>[]; rows: MatchedReading[]; error: string; empty: boolean; confirmation?:CsvConfirmationResult }
+export interface CsvFileReview { destination?: CsvDestination; sessionType?: CsvSessionType; activities?: CsvActivity[]; sessionLocations?: Record<string, import("@/features/farms/farm-herds.service").HerdLocation>; herdMatches?: Record<string, string[]>; confirmedGroups?: Record<string, string>; knownGroups?: Record<string, HealthPlanAnimal>; healthLinks?: Record<string, CsvHealthLink[]>; file: CsvFileInfo; hash: string; headers: string[]; rawRows: Record<string,string>[]; rows: MatchedReading[]; error: string; empty: boolean; confirmation?:CsvConfirmationResult }
 const one = <T,>(value: T | T[] | null): T | null => Array.isArray(value) ? value[0] ?? null : value
 const chunks = <T,>(values: T[], size: number): T[][] => Array.from({ length: Math.ceil(values.length / size) }, (_, index) => values.slice(index * size, (index + 1) * size))
 
@@ -40,29 +40,34 @@ export async function reviewGallagherCsv(files: File[], signal: AbortSignal, pro
   const registrations = new Map(clients.flatMap(client => client.farms.flatMap(farm => farm.renspas.map(renspa => [renspa.id, {
     client: client.legalName, clientId: client.id, farm: farm.name, farmId: farm.id, renspa: renspa.number, renspaId: renspa.id,
     hasRearing: farm.livestockProfile.activities.includes("recria"),
+    activities: farm.livestockProfile.activities,
   }] as const))))
   const eids = [...new Set(pending.flatMap(file => file.readings.map(row => row.eid)).filter(eid => /^\d{15}$/.test(eid)))]
   const stock: RegisteredTag[] = []
+  const rangeHerds = new Map<string, string>()
   for (const ids of chunks(eids, 200)) {
-    const { data, error } = await supabase.from("ear_tags").select("electronic_id,status,ear_tag_ranges(target_sex,ear_tag_receipts(renspa_id))").in("electronic_id", ids).abortSignal(signal)
+    const { data, error } = await supabase.from("ear_tags").select("electronic_id,status,ear_tag_ranges(target_sex,herd_id,ear_tag_receipts(renspa_id))").in("electronic_id", ids).abortSignal(signal)
     if (error) throw error
     for (const row of data ?? []) {
       const range = one(row.ear_tag_ranges), receipt = one(range?.ear_tag_receipts ?? null)
       const related = receipt ? registrations.get(receipt.renspa_id) : undefined
+      if (range?.herd_id && related) rangeHerds.set(row.electronic_id, range.herd_id)
       stock.push({ eid: row.electronic_id, status: row.status, sex: range?.target_sex ?? "", client: "", farm: "", farmId: "", renspa: "", renspaId: "", ...related })
     }
   }
   const animals = new Map<string, KnownAnimal>()
+  const animalHerds = new Map<string, string>()
   const knownGroups: Record<string, HealthPlanAnimal> = {}
   const visualTags = [...new Set(pending.flatMap(file => file.readings.map(row => row.tag)).filter(Boolean))]
   for (const [field, values] of [["electronic_id", eids], ["tag_number", visualTags]] as const) {
     for (const ids of chunks(values, 200)) {
       let offset = 0, more = true
       while (more) {
-        const { data, error } = await supabase.from("animals").select("id,electronic_id,farm_id,tag_number,sex,active,status,health_plan_group,livestock_categories(name),herds(name)").in(field, ids).order("id").range(offset, offset + 999).abortSignal(signal)
+        const { data, error } = await supabase.from("animals").select("id,electronic_id,farm_id,herd_id,tag_number,sex,active,status,health_plan_group,livestock_categories(name),herds(name)").in(field, ids).order("id").range(offset, offset + 999).abortSignal(signal)
         if (error) throw error
         for (const row of data ?? []) {
           animals.set(row.id, { electronicId: row.electronic_id ?? "", farmId: row.farm_id, tag: row.tag_number, sex: row.sex, active: row.active, status: row.status })
+          if (row.herd_id && row.electronic_id) animalHerds.set(`${row.farm_id}:${row.electronic_id}`, row.herd_id)
           knownGroups[`${row.farm_id}:${row.electronic_id}`] = {
             category: one(row.livestock_categories)?.name ?? null,
             herd: one(row.herds)?.name ?? null,
@@ -80,9 +85,21 @@ export async function reviewGallagherCsv(files: File[], signal: AbortSignal, pro
   return pending.map(file => {
     const rows = matchReadings(file.readings, stock, knownAnimals)
     const destinationError = csvDestinationBlocker(rows, destination)
+    const matches = new Map<string, Set<string>>()
+    for (const row of rows) {
+      if (row.result !== "coincidencia" || !row.registration?.farmId) continue
+      const farmId = row.registration.farmId
+      const candidates = matches.get(farmId) ?? new Set<string>()
+      const currentHerd = animalHerds.get(`${farmId}:${row.eid}`)
+      const rangeHerd = rangeHerds.get(row.eid)
+      if (currentHerd) candidates.add(currentHerd)
+      if (rangeHerd) candidates.add(rangeHerd)
+      matches.set(farmId, candidates)
+    }
     return { destination, file: file.file, hash: file.hash, headers: file.headers, rawRows: file.rawRows,
       error: file.error || destinationError, empty: file.empty,
-      confirmation: destinationError ? undefined : confirmed[file.hash], rows, knownGroups }
+      confirmation: destinationError ? undefined : confirmed[file.hash], rows, knownGroups,
+      herdMatches: Object.fromEntries([...matches].map(([farmId, herds]) => [farmId, [...herds]])) }
   })
 }
 

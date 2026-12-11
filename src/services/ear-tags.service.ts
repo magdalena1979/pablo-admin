@@ -8,12 +8,12 @@ export interface BagInput {
 export interface TagReceipt {
   id: string; renspaId: string; receivedOn: string; first: string; last: string
   gallagherGroupId?: string
-  quantity: number; available: number; used: number; ranges: Array<CheckedTagRange & { available: number; used: number }>
+  quantity: number; available: number; used: number; ranges: Array<CheckedTagRange & { id: string; herdId: string | null; available: number; used: number }>
 }
 function db() { if (!supabase) throw new Error("Supabase no está configurado."); return supabase }
 export const earTagsService = {
   async list(): Promise<TagReceipt[]> {
-    const columns = "id,renspa_id,received_on,first_eid,last_eid,quantity,ear_tag_ranges(id,first_eid,last_eid,target_sex,quantity)"
+    const columns = "id,renspa_id,received_on,first_eid,last_eid,quantity,ear_tag_ranges(id,first_eid,last_eid,target_sex,quantity,herd_id)"
     const columnsWithOrigin = `${columns},gallagher_group_id:gallagher_origin->>group_id` as const
     const page = (offset: number, withOrigin: boolean) => {
       const table = db().from("ear_tag_receipts")
@@ -46,8 +46,14 @@ export const earTagsService = {
       first: row.first_eid, last: row.last_eid, quantity: row.quantity,
       available: (row.ear_tag_ranges ?? []).reduce((total, range) => total + getCounts(range.id, range.quantity).available, 0),
       used: (row.ear_tag_ranges ?? []).reduce((total, range) => total + getCounts(range.id, range.quantity).used, 0),
-      ranges: (row.ear_tag_ranges ?? []).map(range => ({ first: range.first_eid, last: range.last_eid, sex: range.target_sex as CheckedTagRange["sex"], quantity: range.quantity, ...getCounts(range.id, range.quantity) })).sort((a, b) => a.first.localeCompare(b.first))
+      ranges: (row.ear_tag_ranges ?? []).map(range => ({ id: range.id, herdId: range.herd_id, first: range.first_eid, last: range.last_eid, sex: range.target_sex as CheckedTagRange["sex"], quantity: range.quantity, ...getCounts(range.id, range.quantity) })).sort((a, b) => a.first.localeCompare(b.first))
     }))
+  },
+  async assignRange(rangeId: string, herdId: string | null, expectedHerdId: string | null) {
+    const { error } = await db().rpc("assign_ear_tag_range_to_herd", {
+      p_range_id: rangeId, p_herd_id: herdId, p_expected_herd_id: expectedHerdId,
+    })
+    if (error) throw error
   },
   async receive(input: BagInput): Promise<string> {
     const checked = validateTagBag(input.first, input.last, input.declaredQuantity, input.ranges)

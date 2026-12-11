@@ -91,6 +91,11 @@ export function csvConfirmationBlocker(review: CsvFileReview): string {
   if (review.rows.some(row => row.result === "conflicto" || row.result === "error")) return "Resolvé los conflictos y errores antes de confirmar este archivo."
   if (!/^[a-f0-9]{64}$/.test(review.hash)) return "Falta el hash del archivo. Volvé a seleccionarlo."
   if (review.rows.some(row => row.result === "coincidencia" && (!row.registration?.clientId || !row.registration?.farmId || !row.registration?.renspaId))) return "No se pudo validar la pertenencia. Volvé a revisar el CSV."
+  if (review.rows.some(({ registration }) => {
+    if (!registration?.activities || registration.activities.length < 2) return false
+    const activity = review.sessionLocations?.[registration.farmId]?.activity
+    return !activity || !registration.activities.includes(activity)
+  })) return "Elegí la actividad productiva de la jornada para cada establecimiento mixto."
   if (review.rows.some(row => !/^\d{4}-\d{2}-\d{2}$/.test(row.date) || !validDate(row.date) || (row.time && !/^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/.test(row.time)))) return "Hay fechas u horas inválidas. Se espera fecha AAAA-MM-DD y hora HH:MM[:SS]."
   if (csvOnlyMales(review) && review.activities?.some(activity => activity.code === "tacto"))
     return "Tacto no corresponde a un archivo de machos."
